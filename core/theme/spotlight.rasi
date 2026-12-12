@@ -1,0 +1,102 @@
+/**
+ * Flowork Sovereign OS — Integrated Header Search Bar & Recommendations (Rofi)
+ * Pure Solid Obsidian Dark UI | Zero Transparency | High Contrast
+ * floworkos.com | Contributor: floworkos@gmail.com
+ */
+
+* {
+    font: "JetBrains Mono SemiBold 13";
+    background-color: transparent;
+    text-color: #f1f5f9;
+    margin: 0;
+    padding: 0;
+    spacing: 0;
+}
+
+window {
+    transparency: "none";
+    background-color: #080c15;
+    border: 1.5px;
+    border-color: #00f2fe;
+    border-radius: 24px;
+    width: 896px;
+    padding: 6px;
+    location: north;
+    anchor: north;
+    y-offset: 35px;
+}
+
+mainbox {
+    background-color: #080c15;
+    spacing: 8px;
+    padding: 4px;
+    children: [ inputbar, listview ];
+}
+
+inputbar {
+    background-color: #0e1526;
+    border: 1px;
+    border-color: rgba(0, 242, 254, 0.45);
+    border-radius: 20px;
+    padding: 10px 18px;
+    spacing: 12px;
+    children: [ prompt, entry ];
+}
+
+prompt {
+    text-color: #00f2fe;
+    font: "JetBrains Mono Bold 14";
+}
+
+entry {
+    text-color: #ffffff;
+    font: "JetBrains Mono Medium 13";
+    placeholder: "Search applications, files, or system commands...";
+    placeholder-color: #64748b;
+    cursor-color: #00f2fe;
+}
+
+listview {
+    background-color: #080c15;
+    columns: 1;
+    lines: 7;
+    cycle: true;
+    dynamic: true;
+    layout: vertical;
+    spacing: 4px;
+    padding: 4px 0 0 0;
+}
+
+element {
+    background-color: #0d1322;
+    border: 1px;
+    border-color: #1a233a;
+    border-radius: 12px;
+    padding: 10px 16px;
+    spacing: 14px;
+    orientation: horizontal;
+    children: [ element-icon, element-text ];
+}
+
+element-icon {
+    size: 26px;
+    vertical-align: 0.5;
+}
+
+element-text {
+    text-color: #e2e8f0;
+    vertical-align: 0.5;
+    font: "JetBrains Mono Regular 12";
+}
+
+element selected.normal,
+element selected.active {
+    background-color: #00f2fe;
+    border-color: #38bdf8;
+    text-color: #040810;
+}
+
+element-text selected {
+    text-color: #040810;
+    font: "JetBrains Mono Bold 12";
+}

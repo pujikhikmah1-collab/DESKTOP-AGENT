@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+# ==============================================================================
+# 👑 FLOWORK OS — SOVEREIGN RUNTIME PACKAGER & RELEASE DEPLOYER
+# Packages decoupled heavy runtime assets (/opt/floworkos/runtime) into
+# high-compression .tar.zst archives, computes cryptographic signatures,
+# and deploys to GitHub Releases for zero-drift OTA hydration.
+# ==============================================================================
+import os
+import sys
+import json
+import time
+import shutil
+import hashlib
+import argparse
+import subprocess
+import urllib.request
+import urllib.error
+
+# Flowork HUD Pure Crystal Glass Palette
+BOLD = "\033[1m"
+GREEN = "\033[38;2;0;255;102m"
+CYAN = "\033[38;2;0;242;254m"
+AMBER = "\033[38;2;255;184;0m"
+RED = "\033[38;2;255;51;102m"
+MUTED = "\033[38;2;100;116;139m"
+RESET = "\033[0m"
+
+FLOWORK_ROOT = "/opt/floworkos"
+DEFAULT_RELEASE_TAG = "RILIS-V.1.0.0"
+REPO_SLUG = "flowork-os/AI-Operating-System-AI-OS-"
+TOKEN_CANDIDATES = [
+    os.path.expanduser("~/Downloads/token"),
+    os.path.join(FLOWORK_ROOT, "bin/token"),
+    "/opt/floworkos/token"
+]
+
+PACKAGES = {
+    "flowork-runtime-ai.tar.zst": {
+        "title": "Flowork AI Voice & Vision Runtime (Models & Venvs)",
+        "paths": ["runtime/models", "runtime/venvs"],
+    },
+    "flowork-wine-staging.tar.zst": {
+        "title": "Wine-Staging 9.0 Compatibility Engine",
+        "paths": ["runtime/wine-staging"],
+    }
+}
+
+
+def log_info(msg):
+    print(f"{BOLD}{CYAN}ℹ{RESET}  {msg}")
+
+
+def log_ok(msg):
+    print(f"{BOLD}{GREEN}✓{RESET}  {msg}")
+
+
+def log_warn(msg):
+    print(f"{BOLD}{AMBER}⚠{RESET}  {msg}")
+
+
+def log_fail(msg):
+    print(f"{BOLD}{RED}✗{RESET}  {msg}")
+
+
+def resolve_token():
+    for cand in TOKEN_CANDIDATES:
+        if os.path.isfile(cand):
+            try:
+                with open(cand, "r") as f:
+                    tok = f.read().strip()
+                if tok:
+                    return tok
+            except Exception:
+                pass
+    token_env = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token_env:
+        return token_env.strip()
+    return None
+
+
+def compute_sha256(filepath):
+    h = hashlib.sha256()
+    with open(filepath, "rb") as f:
+        while chunk := f.read(1024 * 1024):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def build_package(archive_name, meta, output_dir):
+    dest_path = os.path.join(output_dir, archive_name)
+    log_info(f"Building {BOLD}{archive_name}{RESET} ({meta['title']})...")
+    
+    # Check that all source paths exist
+    for p in meta["paths"]:
+        full_p = os.path.join(FLOWORK_ROOT, p)
+        if not os.path.exists(full_p):
+            log_fail(f"Source path not found: {full_p}")
+            return None
+
+    t0 = time.time()
+    cmd = ["tar", "-I", "zstd -T0 -15", "-cf", dest_path, "-C", FLOWORK_ROOT] + meta["paths"]
+    res = subprocess.run(cmd)
+    if res.returncode != 0:
+        log_fail(f"Compression failed for {archive_name}")
+        return None
+
+    elapsed = time.time() - t0
+    size_mb = os.path.getsize(dest_path) / (1024 * 1024)
+    sha = compute_sha256(dest_path)
+    log_ok(f"Generated {archive_name} in {elapsed:.1f}s ({size_mb:.2f} MB)")
+    log_ok(f"SHA-256: {MUTED}{sha}{RESET}")
+    return {"archive": archive_name, "path": dest_path, "sha256": sha, "size_mb": size_mb}
+
+
+def upload_asset_to_github(token, release_tag, file_path):
+    filename = os.path.basename(file_path)
+    file_size = os.path.getsize(file_path)
+    headers = {
+        "Authorization": f"token {token}",
+        "User-Agent": "Flowork-Deployer/1.0"
+    }
+
+    # 1. Fetch release ID by tag
+    rel_url = f"https://api.github.com/repos/{REPO_SLUG}/releases/tags/{release_tag}"
+    try:
+        req = urllib.request.Request(rel_url, headers=headers)
+        with urllib.request.urlopen(req) as resp:
+            rel_data = json.loads(resp.read().decode())
+    except urllib.error.HTTPError as e:
+        log_fail(f"Failed to query release tag '{release_tag}': HTTP {e.code}")
+        return False
+
+    rel_id = rel_data.get("id")
+    if not rel_id:
+        log_fail(f"Could not determine release ID for tag '{release_tag}'")
+        return False
+
+    # 2. Delete existing asset with same name if present
+    assets = rel_data.get("assets", [])
+    for a in assets:
+        if a.get("name") == filename:
+            old_id = a.get("id")
+            log_warn(f"Removing obsolete remote asset ID {old_id} ({filename})...")
+            del_url = f"https://api.github.com/repos/{REPO_SLUG}/releases/assets/{old_id}"
+            del_req = urllib.request.Request(del_url, headers=headers, method="DELETE")
+            try:
+                urllib.request.urlopen(del_req)
+            except Exception as e:
+                log_warn(f"Failed to delete existing asset: {e}")
+
+    # 3. Stream upload new asset
+    log_info(f"Uploading {filename} ({file_size / (1024*1024):.2f} MB) to GitHub Releases [{release_tag}]...")
+    upload_url = f"https://uploads.github.com/repos/{REPO_SLUG}/releases/{rel_id}/assets?name={filename}"
+    try:
+        with open(file_path, "rb") as f:
+            up_req = urllib.request.Request(
+                upload_url,
+                data=f,
+                headers={
+                    "Authorization": f"token {token}",
+                    "User-Agent": "Flowork-Deployer/1.0",
+                    "Content-Type": "application/octet-stream",
+                    "Content-Length": str(file_size)
+                },
+                method="POST"
+            )
+            with urllib.request.urlopen(up_req, timeout=600) as resp:
+                res_data = json.loads(resp.read().decode())
+                log_ok(f"Uploaded successfully! Asset ID: {res_data.get('id')}")
+                return True
+    except Exception as e:
+        log_fail(f"Upload failed for {filename}: {e}")
+        return False
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Flowork OS Sovereign Runtime Packager & Release Deployer")
+    parser.add_argument("--output-dir", default="/tmp/flowork-runtime-release", help="Target packaging directory")
+    parser.add_argument("--upload", action="store_true", help="Upload built archives to GitHub Releases")
+    parser.add_argument("--tag", default=DEFAULT_RELEASE_TAG, help=f"GitHub Release tag (default: {DEFAULT_RELEASE_TAG})")
+    args = parser.parse_args()
+
+    print(f"\n{BOLD}{CYAN}================================================================{RESET}")
+    print(f"{BOLD}{GREEN}  👑 FLOWORK OS — SOVEREIGN RUNTIME PACKAGER & DEPLOYER         {RESET}")
+    print(f"{BOLD}{CYAN}================================================================{RESET}\n")
+
+    os.makedirs(args.output_dir, exist_ok=True)
+    manifest_lines = []
+    built_records = []
+
+    for name, meta in PACKAGES.items():
+        rec = build_package(name, meta, args.output_dir)
+        if not rec:
+            log_fail("Packaging aborted due to build errors.")
+            sys.exit(1)
+        built_records.append(rec)
+        manifest_lines.append(f"{rec['sha256']}  {name}")
+
+    # Generate checksum file
+    manifest_path = os.path.join(args.output_dir, "flowork-on-demand-assets.sha256")
+    with open(manifest_path, "w") as f:
+        f.write("\n".join(manifest_lines) + "\n")
+    log_ok(f"Created SHA-256 manifest: {manifest_path}")
+
+    if args.upload:
+        token = resolve_token()
+        if not token:
+            log_fail("GitHub token not found! Provide ~/Downloads/token or GITHUB_TOKEN env.")
+            sys.exit(1)
+
+        log_info(f"Initiating cloud deployment to release {BOLD}{args.tag}{RESET}...")
+        for rec in built_records:
+            if not upload_asset_to_github(token, args.tag, rec["path"]):
+                sys.exit(1)
+        if not upload_asset_to_github(token, args.tag, manifest_path):
+            sys.exit(1)
+
+        log_ok("All decoupled runtime assets and signatures successfully deployed to GitHub Releases!")
+
+    print(f"\n{BOLD}{GREEN}================================================================{RESET}")
+    print(f"{BOLD}{GREEN}  ✓ RUNTIME PACKAGING PROCESS COMPLETED SUCCESSFULLY (EXIT CODE 0){RESET}")
+    print(f"{BOLD}{GREEN}================================================================{RESET}\n")
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

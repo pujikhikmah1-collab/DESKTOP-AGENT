@@ -1,0 +1,15 @@
+[Unit]
+Description=Flowork OS Real-Time Audio Spectrum Daemon
+After=pipewire.service wireplumber.service pulseaudio.service default.target
+Wants=pipewire.service wireplumber.service
+
+[Service]
+Type=simple
+ExecStart=/opt/floworkos/bin/flowork-audio-spectrum
+Restart=always
+RestartSec=2
+Environment=PULSE_SERVER=unix:%t/pulse/native
+Environment=XDG_RUNTIME_DIR=%t
+
+[Install]
+WantedBy=default.target

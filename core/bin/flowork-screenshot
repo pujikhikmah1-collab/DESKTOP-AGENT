@@ -1,0 +1,934 @@
+#!/usr/bin/env python3
+"""
+📸 FLOWORK SOVEREIGN OS — FROZEN SCREEN SNIPPING UTILITY
+Features:
+  1. Instant Desktop Freeze: Captures the desktop before displaying the overlay.
+  2. Interactive Area Selection: Drag to snip with live dimension HUD and Matrix Green outline.
+  3. Action Preview Popup: ("Tersalin ✓", "Buka", "Buka Folder") in standalone mode.
+  4. Silent Fast Exit: When invoked with -f/--file (Mr. Flow Chat Sidebar integration).
+"""
+import os
+import sys
+import time
+import math
+import signal
+import argparse
+import secrets
+import subprocess
+import tempfile
+from datetime import datetime
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, GtkLayerShell
+import cairo
+
+HOME = os.path.expanduser("~")
+SCREENSHOT_DIR = os.path.join(HOME, "Pictures", "Screenshots")
+TELEMETRY_DIR = "/opt/floworkos/screenshots"
+RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR", os.path.join(HOME, ".cache"))
+CLIPBOARD_OWNER_FILE = os.path.join(RUNTIME_DIR, "flowork-screenshot-clipboard.pid")
+
+os.makedirs(SCREENSHOT_DIR, exist_ok=True)
+os.makedirs(TELEMETRY_DIR, exist_ok=True)
+
+
+def _process_start_ticks(pid):
+    with open(f"/proc/{pid}/stat", "r", encoding="ascii") as stat_file:
+        fields = stat_file.read().rsplit(")", 1)[1].split()
+    return int(fields[19])
+
+
+def _find_background_clipboard_owner(owner_token, parent_pid, file_path):
+    marker = f"FLOWORK_SCREENSHOT_CLIPBOARD_ID={owner_token}".encode("ascii")
+    file_argument = os.fsencode(file_path)
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        try:
+            process_entries = os.scandir("/proc")
+        except OSError as error:
+            raise RuntimeError(f"Unable to inspect clipboard process: {error}") from error
+        with process_entries:
+            for entry in process_entries:
+                if not entry.name.isdigit():
+                    continue
+                pid = int(entry.name)
+                if pid == parent_pid:
+                    continue
+                try:
+                    with open(f"/proc/{pid}/cmdline", "rb") as cmdline_file:
+                        arguments = [arg for arg in cmdline_file.read().split(b"\0") if arg]
+                    with open(f"/proc/{pid}/environ", "rb") as environment_file:
+                        environment = environment_file.read().split(b"\0")
+                    if (
+                        arguments
+                        and os.path.basename(os.fsdecode(arguments[0])) == "xclip"
+                        and arguments.count(b"-selection") == 1
+                        and arguments[arguments.index(b"-selection") + 1] == b"clipboard"
+                        and arguments.count(b"-target") == 1
+                        and arguments[arguments.index(b"-target") + 1] == b"image/png"
+                        and b"-i" in arguments
+                        and file_argument in arguments
+                        and marker in environment
+                    ):
+                        return pid, _process_start_ticks(pid)
+                except (FileNotFoundError, PermissionError, ValueError, IndexError):
+                    continue
+        time.sleep(0.01)
+    raise RuntimeError("Timed out locating the persistent xclip clipboard owner.")
+
+
+def _stop_previous_clipboard_owner():
+    try:
+        with open(CLIPBOARD_OWNER_FILE, "r", encoding="ascii") as owner_file:
+            pid_text, start_ticks_text = owner_file.read().split()
+        pid = int(pid_text)
+        start_ticks = int(start_ticks_text)
+        with open(f"/proc/{pid}/cmdline", "rb") as cmdline_file:
+            arguments = cmdline_file.read().split(b"\0")
+        arguments = [argument for argument in arguments if argument]
+        is_screenshot_xclip = (
+            arguments
+            and os.path.basename(os.fsdecode(arguments[0])) == "xclip"
+            and arguments.count(b"-selection") == 1
+            and arguments[arguments.index(b"-selection") + 1] == b"clipboard"
+            and arguments.count(b"-target") == 1
+            and arguments[arguments.index(b"-target") + 1] == b"image/png"
+            and _process_start_ticks(pid) == start_ticks
+        )
+        if is_screenshot_xclip:
+            os.kill(pid, signal.SIGTERM)
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, IndexError) as error:
+        print(f"[Screenshot] Unable to inspect previous clipboard owner: {error}", file=sys.stderr)
+    finally:
+        try:
+            os.unlink(CLIPBOARD_OWNER_FILE)
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            print(f"[Screenshot] Unable to remove clipboard owner record: {error}", file=sys.stderr)
+
+
+def copy_to_clipboard(file_path):
+    """Copies PNG to X11 clipboard while tracking one persistent screenshot owner."""
+    owner = None
+    clipboard_pid = None
+    temporary_owner_file = f"{CLIPBOARD_OWNER_FILE}.{os.getpid()}.tmp"
+    try:
+        os.makedirs(RUNTIME_DIR, exist_ok=True)
+        _stop_previous_clipboard_owner()
+        owner_token = secrets.token_hex(16)
+        environment = os.environ.copy()
+        environment["FLOWORK_SCREENSHOT_CLIPBOARD_ID"] = owner_token
+        owner = subprocess.Popen(
+            ["xclip", "-silent", "-selection", "clipboard", "-target", "image/png", "-i", file_path],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            env=environment,
+        )
+        if owner.wait(timeout=2.0) != 0:
+            raise RuntimeError(f"xclip exited with status {owner.returncode}.")
+        clipboard_pid, start_ticks = _find_background_clipboard_owner(
+            owner_token, owner.pid, file_path
+        )
+        with open(temporary_owner_file, "w", encoding="ascii") as owner_file:
+            owner_file.write(f"{clipboard_pid} {start_ticks}\n")
+        os.replace(temporary_owner_file, CLIPBOARD_OWNER_FILE)
+    except (OSError, ValueError, IndexError, RuntimeError, subprocess.TimeoutExpired) as error:
+        if clipboard_pid is not None:
+            try:
+                os.kill(clipboard_pid, signal.SIGTERM)
+            except OSError as cleanup_error:
+                print(f"[Screenshot] Unable to stop failed clipboard owner: {cleanup_error}", file=sys.stderr)
+        elif owner is not None and owner.poll() is None:
+            try:
+                owner.terminate()
+            except OSError as cleanup_error:
+                print(f"[Screenshot] Unable to stop failed clipboard owner: {cleanup_error}", file=sys.stderr)
+        try:
+            os.unlink(temporary_owner_file)
+        except FileNotFoundError:
+            pass
+        except OSError as cleanup_error:
+            print(f"[Screenshot] Unable to remove temporary clipboard record: {cleanup_error}", file=sys.stderr)
+        print(f"[Screenshot] Unable to copy image to clipboard: {error}", file=sys.stderr)
+
+
+def draw_rounded_rect(cr, x, y, w, h, r):
+    """Draws a smooth rounded rectangle path in Cairo."""
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
+class FrozenSnippingOverlay(Gtk.Window):
+    """Full-screen interactive camera photography viewfinder overlay displaying frozen desktop."""
+    def __init__(
+        self, frozen_pixbuf, output_path=None, niri_overlay=False,
+        ignore_launch_click=False,
+    ):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.frozen_pixbuf = frozen_pixbuf
+        self.output_path = output_path
+        self.result_path = None
+        self.is_flashing = False
+        self.ignore_launch_click = ignore_launch_click
+        self.ignore_launch_release = False
+
+        self.set_decorated(False)
+        self.set_keep_above(True)
+        self.set_app_paintable(True)
+        if niri_overlay:
+            self.set_title("Flowork Screenshot")
+            GtkLayerShell.init_for_window(self)
+            GtkLayerShell.set_monitor(
+                self, Gdk.Display.get_default().get_monitor(0)
+            )
+            GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+            GtkLayerShell.set_namespace(self, "flowork-screenshot")
+            GtkLayerShell.set_exclusive_zone(self, -1)
+            GtkLayerShell.set_keyboard_mode(
+                self, GtkLayerShell.KeyboardMode.EXCLUSIVE
+            )
+            for edge in (
+                GtkLayerShell.Edge.TOP,
+                GtkLayerShell.Edge.RIGHT,
+                GtkLayerShell.Edge.BOTTOM,
+                GtkLayerShell.Edge.LEFT,
+            ):
+                GtkLayerShell.set_anchor(self, edge, True)
+        else:
+            self.fullscreen()
+
+        self.add_events(
+            Gdk.EventMask.BUTTON_PRESS_MASK
+            | Gdk.EventMask.BUTTON_RELEASE_MASK
+            | Gdk.EventMask.POINTER_MOTION_MASK
+            | Gdk.EventMask.KEY_PRESS_MASK
+        )
+
+        self.start_x = 0
+        self.start_y = 0
+        self.current_x = 0
+        self.current_y = 0
+        self.is_dragging = False
+
+        self.connect("draw", self.on_draw)
+        self.connect("button-press-event", self.on_button_press)
+        self.connect("motion-notify-event", self.on_motion_notify)
+        self.connect("button-release-event", self.on_button_release)
+        self.connect("key-press-event", self.on_key_press)
+        self.connect("realize", self.on_realize)
+
+    def on_realize(self, widget):
+        window = self.get_window()
+        if window:
+            display = self.get_display()
+            cursor = Gdk.Cursor.new_from_name(display, "crosshair")
+            if not cursor:
+                cursor = Gdk.Cursor.new_for_display(display, Gdk.CursorType.CROSSHAIR)
+            window.set_cursor(cursor)
+
+    def on_key_press(self, widget, event):
+        if event.keyval in (Gdk.KEY_Escape, Gdk.KEY_q):
+            self.close()
+            Gtk.main_quit()
+            return True
+        elif event.keyval in (Gdk.KEY_Return, Gdk.KEY_space):
+            pw = self.frozen_pixbuf.get_width()
+            ph = self.frozen_pixbuf.get_height()
+            self.trigger_shutter_snap(0, 0, pw, ph)
+            return True
+        return False
+
+    def on_button_press(self, widget, event):
+        if self.ignore_launch_click:
+            self.ignore_launch_click = False
+            self.ignore_launch_release = True
+            return True
+        if event.button == 1:
+            self.start_x = event.x
+            self.start_y = event.y
+            self.current_x = event.x
+            self.current_y = event.y
+            self.is_dragging = True
+            self.queue_draw()
+            return True
+        elif event.button == 3:  # Right-click cancels
+            self.close()
+            Gtk.main_quit()
+            return True
+        return False
+
+    def on_motion_notify(self, widget, event):
+        if self.is_dragging:
+            self.current_x = event.x
+            self.current_y = event.y
+            self.queue_draw()
+            return True
+        return False
+
+    def on_button_release(self, widget, event):
+        if self.ignore_launch_click:
+            self.ignore_launch_click = False
+            return True
+        if self.ignore_launch_release:
+            self.ignore_launch_release = False
+            return True
+        if event.button == 1 and self.is_dragging:
+            self.is_dragging = False
+            x = int(min(self.start_x, event.x))
+            y = int(min(self.start_y, event.y))
+            w = int(abs(event.x - self.start_x))
+            h = int(abs(event.y - self.start_y))
+
+            pw = self.frozen_pixbuf.get_width()
+            ph = self.frozen_pixbuf.get_height()
+            x = max(0, min(x, pw - 1))
+            y = max(0, min(y, ph - 1))
+            w = min(w, pw - x)
+            h = min(h, ph - y)
+
+            if w < 10 or h < 10:
+                self.trigger_shutter_snap(0, 0, pw, ph)
+            else:
+                self.trigger_shutter_snap(x, y, w, h)
+            return True
+        return False
+
+    def trigger_shutter_snap(self, x, y, w, h):
+        """Actuate camera shutter: play shutter sound, flash optic white strobe, and finalize crop."""
+        try:
+            subprocess.Popen(
+                ["paplay", "/usr/share/sounds/freedesktop/stereo/camera-shutter.oga"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            )
+        except Exception:
+            pass
+
+        self.is_flashing = True
+        self.queue_draw()
+        GLib.timeout_add(95, lambda: self.finalize_crop(x, y, w, h))
+
+    def finalize_crop(self, x, y, w, h):
+        try:
+            cropped = GdkPixbuf.Pixbuf.new_subpixbuf(self.frozen_pixbuf, x, y, w, h)
+            out_path = self.output_path
+            if not out_path:
+                ts = datetime.now().strftime("%Y-%m-%d_at_%H.%M.%S")
+                out_path = os.path.join(SCREENSHOT_DIR, f"Screenshot_{ts}.png")
+
+            cropped.savev(out_path, "png", [], [])
+            if os.path.isfile(out_path) and os.path.getsize(out_path) > 0:
+                self.result_path = out_path
+                copy_to_clipboard(out_path)
+                try:
+                    dest_telemetry = os.path.join(TELEMETRY_DIR, os.path.basename(out_path))
+                    import shutil
+                    shutil.copy2(out_path, dest_telemetry)
+                except Exception:
+                    pass
+
+                # Report to Flowork Neural Bridge for live Living Core telemetry
+                try:
+                    import sys
+                    if "/opt/floworkos/theme" not in sys.path:
+                        sys.path.insert(0, "/opt/floworkos/theme")
+                    import flowork_neural_bridge
+                    flowork_neural_bridge.set_neural_state(
+                        state="tool_use",
+                        tool_name="flowork-screenshot",
+                        command=f"capture://{w}x{h} ({os.path.basename(out_path)})",
+                        logs=[
+                            f"Frame: {w} × {h} px (lossless)",
+                            f"Shutter: 1/500s (optical flash)",
+                            f"Destination: {out_path}",
+                            f"Clipboard: Synchronized (image/png)"
+                        ],
+                        exit_code=0,
+                        duration_ms=45,
+                        status="done"
+                    )
+                except Exception:
+                    pass
+        except Exception as ex:
+            print(f"[Screenshot] Error finalizing crop: {ex}", file=sys.stderr)
+
+        self.close()
+        Gtk.main_quit()
+
+    def on_draw(self, widget, cr):
+        # 1. Base: Frozen Screen
+        Gdk.cairo_set_source_pixbuf(cr, self.frozen_pixbuf, 0, 0)
+        cr.paint()
+
+        # Camera Shutter Optical Strobe Flash
+        if getattr(self, "is_flashing", False):
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.90)
+            cr.paint()
+            return True
+
+        pw = self.frozen_pixbuf.get_width()
+        ph = self.frozen_pixbuf.get_height()
+
+        if self.is_dragging:
+            x = min(self.start_x, self.current_x)
+            y = min(self.start_y, self.current_y)
+            w = abs(self.current_x - self.start_x)
+            h = abs(self.current_y - self.start_y)
+
+            # 2. Dark frosted cinematic veil over unselected area
+            cr.set_source_rgba(0.0, 0.0, 0.0, 0.45)
+            cr.paint()
+
+            # 3. Illuminate selected rectangle
+            if w > 2 and h > 2:
+                cr.save()
+                cr.rectangle(x, y, w, h)
+                cr.clip()
+                Gdk.cairo_set_source_pixbuf(cr, self.frozen_pixbuf, 0, 0)
+                cr.paint()
+                cr.restore()
+
+                # Camera Viewfinder: Rule of Thirds subtle lines inside selection
+                cr.set_line_width(0.7)
+                cr.set_source_rgba(0.0, 1.0, 0.4, 0.20)
+                cr.move_to(x + w / 3.0, y)
+                cr.line_to(x + w / 3.0, y + h)
+                cr.move_to(x + 2.0 * w / 3.0, y)
+                cr.line_to(x + 2.0 * w / 3.0, y + h)
+                cr.move_to(x, y + h / 3.0)
+                cr.line_to(x + w, y + h / 3.0)
+                cr.move_to(x, y + 2.0 * h / 3.0)
+                cr.line_to(x + w, y + 2.0 * h / 3.0)
+                cr.stroke()
+
+                # Camera Autofocus Center Crosshair inside crop
+                cx_c = x + w / 2.0
+                cy_c = y + h / 2.0
+                arm = 7.0
+                cr.set_line_width(1.2)
+                cr.set_source_rgba(1.0, 1.0, 1.0, 0.90)
+                cr.move_to(cx_c - arm, cy_c)
+                cr.line_to(cx_c + arm, cy_c)
+                cr.move_to(cx_c, cy_c - arm)
+                cr.line_to(cx_c, cy_c + arm)
+                cr.stroke()
+
+                # Camera Framing: 4 Corner L-Brackets on Selection
+                corner_len = min(18.0, w / 3.0, h / 3.0)
+                cr.set_line_width(2.4)
+                cr.set_source_rgba(0.0, 1.0, 0.4, 0.95)
+
+                # Top-Left
+                cr.move_to(x, y + corner_len)
+                cr.line_to(x, y)
+                cr.line_to(x + corner_len, y)
+                # Top-Right
+                cr.move_to(x + w - corner_len, y)
+                cr.line_to(x + w, y)
+                cr.line_to(x + w, y + corner_len)
+                # Bottom-Left
+                cr.move_to(x, y + h - corner_len)
+                cr.line_to(x, y + h)
+                cr.line_to(x + corner_len, y + h)
+                # Bottom-Right
+                cr.move_to(x + w - corner_len, y + h)
+                cr.line_to(x + w, y + h)
+                cr.line_to(x + w, y + h - corner_len)
+                cr.stroke()
+
+                # Outer razor hairline border
+                cr.set_line_width(1.0)
+                cr.set_source_rgba(0.0, 1.0, 0.4, 0.40)
+                cr.rectangle(x, y, w, h)
+                cr.stroke()
+
+                # 4. Dimension & Autofocus Telemetry Badge HUD
+                badge_text = f"AF-LOCK • {int(w)} × {int(h)} px • 1/500s"
+                cr.select_font_face("Monospace", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+                cr.set_font_size(11.0)
+                ext = cr.text_extents(badge_text)
+                bw = ext.width + 20.0
+                bh = ext.height + 12.0
+                bx = x + 6.0
+                by = y - bh - 6.0 if y > bh + 12.0 else y + 6.0
+
+                cr.set_source_rgba(0.008, 0.018, 0.028, 0.92)
+                draw_rounded_rect(cr, bx, by, bw, bh, 6)
+                cr.fill()
+                cr.set_source_rgba(0.0, 1.0, 0.4, 0.80)
+                cr.set_line_width(1.0)
+                draw_rounded_rect(cr, bx, by, bw, bh, 6)
+                cr.stroke()
+
+                cr.arc(bx + 10.0, by + bh / 2.0, 3.0, 0, 2 * math.pi)
+                cr.set_source_rgba(0.0, 1.0, 0.4, 0.95)
+                cr.fill()
+
+                cr.set_source_rgba(1.0, 1.0, 1.0, 0.95)
+                cr.move_to(bx + 18.0, by + bh - 4.5)
+                cr.show_text(badge_text)
+        else:
+            # Idle camera viewfinder atmosphere
+            cr.set_source_rgba(0.0, 0.0, 0.0, 0.25)
+            cr.paint()
+
+            # Rule-of-Thirds Composition Grid across full screen
+            cr.set_line_width(0.8)
+            cr.set_source_rgba(0.0, 0.85, 1.0, 0.08)
+            cr.set_dash([8.0, 8.0])
+            cr.move_to(pw / 3.0, 0)
+            cr.line_to(pw / 3.0, ph)
+            cr.move_to(2.0 * pw / 3.0, 0)
+            cr.line_to(2.0 * pw / 3.0, ph)
+            cr.move_to(0, ph / 3.0)
+            cr.line_to(pw, ph / 3.0)
+            cr.move_to(0, 2.0 * ph / 3.0)
+            cr.line_to(pw, 2.0 * ph / 3.0)
+            cr.stroke()
+            cr.set_dash([])
+
+            # 4 Screen Outer Framing Brackets
+            inset = 36.0
+            bracket_arm = 42.0
+            cr.set_line_width(2.0)
+            cr.set_source_rgba(0.0, 0.95, 1.0, 0.80)
+
+            # Top-Left
+            cr.move_to(inset, inset + bracket_arm)
+            cr.line_to(inset, inset)
+            cr.line_to(inset + bracket_arm, inset)
+            # Top-Right
+            cr.move_to(pw - inset - bracket_arm, inset)
+            cr.line_to(pw - inset, inset)
+            cr.line_to(pw - inset, inset + bracket_arm)
+            # Bottom-Left
+            cr.move_to(inset, ph - inset - bracket_arm)
+            cr.line_to(inset, ph - inset)
+            cr.line_to(inset + bracket_arm, ph - inset)
+            # Bottom-Right
+            cr.move_to(pw - inset - bracket_arm, ph - inset)
+            cr.line_to(pw - inset, ph - inset)
+            cr.line_to(pw - inset, ph - inset - bracket_arm)
+            cr.stroke()
+
+            # Center Autofocus Sensor Target Box
+            cx_s = pw / 2.0
+            cy_s = ph / 2.0
+            f_box = 28.0
+            cr.set_line_width(1.2)
+            cr.set_source_rgba(0.0, 1.0, 0.45, 0.70)
+            cr.move_to(cx_s - f_box, cy_s - 8.0)
+            cr.line_to(cx_s - f_box, cy_s + 8.0)
+            cr.move_to(cx_s + f_box, cy_s - 8.0)
+            cr.line_to(cx_s + f_box, cy_s + 8.0)
+            cr.move_to(cx_s - 8.0, cy_s - f_box)
+            cr.line_to(cx_s + 8.0, cy_s - f_box)
+            cr.move_to(cx_s - 8.0, cy_s + f_box)
+            cr.line_to(cx_s + 8.0, cy_s + f_box)
+            cr.stroke()
+
+            # Center crosshair dot
+            cr.arc(cx_s, cy_s, 2.5, 0, 2 * math.pi)
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.85)
+            cr.fill()
+
+            # AF Ready Label
+            cr.select_font_face("Monospace", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+            cr.set_font_size(9.5)
+            cr.set_source_rgba(0.0, 1.0, 0.45, 0.90)
+            cr.move_to(cx_s - 30.0, cy_s + f_box + 16.0)
+            cr.show_text("AF-C • READY")
+
+            # Top Camera Bar Pill
+            top_text = f"● LIVE VIEWFINDER  •  {pw} × {ph}  •  [ ISO 100 ] [ 1/500s ] [ F/2.8 ]"
+            cr.select_font_face("Monospace", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+            cr.set_font_size(11.0)
+            t_ext = cr.text_extents(top_text)
+            tb_w = t_ext.width + 28.0
+            tb_h = t_ext.height + 14.0
+            tb_x = (pw - tb_w) / 2.0
+            tb_y = 28.0
+
+            cr.set_source_rgba(0.008, 0.016, 0.026, 0.88)
+            draw_rounded_rect(cr, tb_x, tb_y, tb_w, tb_h, 8)
+            cr.fill()
+            cr.set_source_rgba(0.0, 0.90, 1.0, 0.65)
+            cr.set_line_width(1.0)
+            draw_rounded_rect(cr, tb_x, tb_y, tb_w, tb_h, 8)
+            cr.stroke()
+
+            cr.set_source_rgba(0.95, 0.98, 1.0, 0.95)
+            cr.move_to(tb_x + 14.0, tb_y + tb_h - 5.0)
+            cr.show_text(top_text)
+
+            # Bottom Instruction Pill
+            hint_text = "DRAG: FRAME SHOT  •  ENTER: FULL PHOTO  •  ESC: CANCEL"
+            cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+            cr.set_font_size(11.5)
+            ext = cr.text_extents(hint_text)
+            bw = ext.width + 28.0
+            bh = ext.height + 14.0
+            bx = (pw - bw) / 2.0
+            by = ph - 128.0
+
+            cr.set_source_rgba(0.008, 0.016, 0.026, 0.88)
+            draw_rounded_rect(cr, bx, by, bw, bh, 8)
+            cr.fill()
+            cr.set_source_rgba(0.0, 1.0, 0.45, 0.65)
+            cr.set_line_width(1.0)
+            draw_rounded_rect(cr, bx, by, bw, bh, 8)
+            cr.stroke()
+            cr.set_source_rgba(0.95, 0.98, 1.0, 0.95)
+            cr.move_to(bx + 14.0, by + bh - 5.0)
+            cr.show_text(hint_text)
+
+
+class ScreenshotPreviewPopup(Gtk.Window):
+    """Sovereign Floating Action Popup in bottom-right corner."""
+    def __init__(self, file_path):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.file_path = file_path
+
+        self.set_title("Screenshot")
+        self.set_keep_above(True)
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+
+        css_provider = Gtk.CssProvider()
+        css = b"""
+        window {
+            background-color: rgba(14, 18, 26, 0.96);
+            border: 1px solid rgba(0, 255, 102, 0.4);
+            border-radius: 14px;
+        }
+        .header-title {
+            color: #f5f5f7;
+            font-weight: bold;
+            font-size: 13px;
+        }
+        .file-label {
+            color: #9ca3af;
+            font-size: 11px;
+        }
+        .btn-action {
+            background-color: rgba(255, 255, 255, 0.08);
+            color: #f5f5f7;
+            border-radius: 8px;
+            padding: 6px 14px;
+            font-weight: 600;
+            font-size: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .btn-action:hover {
+            background-color: rgba(0, 255, 102, 0.2);
+            color: #00ff66;
+            border-color: rgba(0, 255, 102, 0.4);
+        }
+        .btn-primary {
+            background-color: #0860F2;
+            color: #ffffff;
+            border-radius: 8px;
+            padding: 6px 16px;
+            font-weight: 600;
+            font-size: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .btn-primary:hover {
+            background-color: #0971ff;
+        }
+        .btn-close {
+            background: transparent;
+            color: #8e8e93;
+            border: none;
+            font-size: 13px;
+            padding: 2px 6px;
+        }
+        .btn-close:hover {
+            color: #f5f5f7;
+        }
+        .preview-frame {
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+        """
+        css_provider.load_from_data(css)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(),
+            css_provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+
+        main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        main_box.set_margin_top(12)
+        main_box.set_margin_bottom(12)
+        main_box.set_margin_start(14)
+        main_box.set_margin_end(14)
+        self.add(main_box)
+
+        # Header with Title and Close Button
+        header_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        lbl_title = Gtk.Label(label="📸 Screenshot Captured")
+        lbl_title.get_style_context().add_class("header-title")
+        header_box.pack_start(lbl_title, False, False, 0)
+
+        btn_close = Gtk.Button(label="✕")
+        btn_close.get_style_context().add_class("btn-close")
+        btn_close.connect("clicked", lambda w: Gtk.main_quit())
+        header_box.pack_end(btn_close, False, False, 0)
+        main_box.pack_start(header_box, False, False, 0)
+
+        # Thumbnail Preview
+        try:
+            pixbuf = GdkPixbuf.Pixbuf.new_from_file(self.file_path)
+            orig_w = pixbuf.get_width()
+            orig_h = pixbuf.get_height()
+            max_w, max_h = 280, 150
+            scale = min(max_w / orig_w, max_h / orig_h, 1.0)
+            target_w = max(int(orig_w * scale), 1)
+            target_h = max(int(orig_h * scale), 1)
+            scaled_pixbuf = pixbuf.scale_simple(target_w, target_h, GdkPixbuf.InterpType.BILINEAR)
+
+            img_preview = Gtk.Image.new_from_pixbuf(scaled_pixbuf)
+            img_preview.get_style_context().add_class("preview-frame")
+            main_box.pack_start(img_preview, False, False, 0)
+        except Exception:
+            pass
+
+        # Filename
+        filename = os.path.basename(self.file_path)
+        lbl_file = Gtk.Label(label=filename)
+        lbl_file.get_style_context().add_class("file-label")
+        lbl_file.set_xalign(0.5)
+        lbl_file.set_yalign(0.5)
+        main_box.pack_start(lbl_file, False, False, 0)
+
+        # Action Buttons (Copied, Open, Open Folder)
+        btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        btn_box.set_halign(Gtk.Align.CENTER)
+
+        self.btn_copy = Gtk.Button(label="Copied ✓")
+        self.btn_copy.get_style_context().add_class("btn-action")
+        self.btn_copy.connect("clicked", self.on_copy_clicked)
+        btn_box.pack_start(self.btn_copy, False, False, 0)
+
+        self.btn_open = Gtk.Button(label="Open")
+        self.btn_open.get_style_context().add_class("btn-primary")
+        self.btn_open.connect("clicked", self.on_open_clicked)
+        btn_box.pack_start(self.btn_open, False, False, 0)
+
+        self.btn_folder = Gtk.Button(label="Open Folder")
+        self.btn_folder.get_style_context().add_class("btn-action")
+        self.btn_folder.connect("clicked", self.on_folder_clicked)
+        btn_box.pack_start(self.btn_folder, False, False, 0)
+
+        main_box.pack_start(btn_box, False, False, 0)
+
+        self.connect("realize", self.on_realize)
+        GLib.timeout_add_seconds(10, Gtk.main_quit)
+
+    def on_realize(self, widget):
+        self.show_all()
+        display = Gdk.Display.get_default()
+        monitor = display.get_primary_monitor() or display.get_monitor(0)
+        geo = monitor.get_geometry()
+        w, h = self.get_size()
+        pos_x = geo.x + geo.width - w - 24
+        pos_y = geo.y + geo.height - h - 90
+        self.move(pos_x, pos_y)
+
+    def on_copy_clicked(self, widget):
+        copy_to_clipboard(self.file_path)
+        self.btn_copy.set_label("Copied Again! ✓")
+
+    def on_open_clicked(self, widget):
+        subprocess.Popen(["xdg-open", self.file_path])
+        Gtk.main_quit()
+
+    def on_folder_clicked(self, widget):
+        folder = os.path.dirname(self.file_path)
+        subprocess.Popen(["xdg-open", folder])
+        Gtk.main_quit()
+
+
+def capture_frozen_desktop(niri=False):
+    """Capture the desktop into memory before displaying the overlay."""
+    if niri:
+        try:
+            with tempfile.TemporaryDirectory(
+                prefix="flowork-screenshot-", dir=RUNTIME_DIR
+            ) as temporary_dir:
+                screenshot_path = os.path.join(
+                    temporary_dir, "desktop.png"
+                )
+                subprocess.run(
+                    ["grim", screenshot_path],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                return GdkPixbuf.Pixbuf.new_from_file(screenshot_path)
+        except subprocess.CalledProcessError as error:
+            detail = error.stderr.strip() or (
+                f"grim exited with status {error.returncode}"
+            )
+            print(
+                f"[Screenshot] Unable to capture Niri desktop: {detail}",
+                file=sys.stderr,
+            )
+            return None
+        except (OSError, GLib.Error) as error:
+            print(
+                f"[Screenshot] Unable to capture Niri desktop: {error}",
+                file=sys.stderr,
+            )
+            return None
+
+    root = Gdk.get_default_root_window()
+    if not root:
+        return None
+    w = root.get_width()
+    h = root.get_height()
+    return Gdk.pixbuf_get_from_window(root, 0, 0, w, h)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Flowork Sovereign Frozen Snipping Utility")
+    parser.add_argument("target_path", nargs="?", default=None, help="Optional output image filepath")
+    parser.add_argument("-a", "--area", "-s", "--snippet", action="store_true", help="Interactive area snipping")
+    parser.add_argument("-w", "--window", action="store_true", help="Capture active window")
+    parser.add_argument("-m", "--fullscreen", "--full", action="store_true", help="Capture full screen")
+    parser.add_argument("-f", "--file", type=str, help="Specify output filepath (silent non-blocking mode)")
+    parser.add_argument("--niri", action="store_true", help="Use the Niri desktop capture and overlay")
+    parser.add_argument(
+        "--ignore-launch-click",
+        action="store_true",
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument("--test-popup", type=str, nargs="?", const="/opt/floworkos/theme/wallpapers/FLOWORK_BG_6.jpeg", help="Preview floating popup")
+    
+    args, unknown = parser.parse_known_args()
+
+    # Determine target output file if provided via -f, positional, or unknown args
+    target_file = args.file or args.target_path
+    if not target_file and unknown:
+        for u in unknown:
+            if not u.startswith("-"):
+                target_file = u
+                break
+
+    Gtk.init(None)
+
+    if args.test_popup:
+        win = ScreenshotPreviewPopup(args.test_popup)
+        win.show_all()
+        Gtk.main()
+        sys.exit(0)
+
+    # 1. Freeze the desktop before displaying the overlay.
+    frozen_pb = capture_frozen_desktop(niri=args.niri)
+    if not frozen_pb:
+        sys.exit(1)
+
+    # Fullscreen shortcut or automated CLI batch target:
+    if args.fullscreen or (target_file and not args.area):
+        out_path = target_file
+        if not out_path:
+            ts = datetime.now().strftime("%Y-%m-%d_at_%H.%M.%S")
+            out_path = os.path.join(SCREENSHOT_DIR, f"Screenshot_{ts}.png")
+        os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+        frozen_pb.savev(out_path, "png", [], [])
+        copy_to_clipboard(out_path)
+
+        # Trigger shutter sound
+        try:
+            subprocess.Popen(
+                ["paplay", "/usr/share/sounds/freedesktop/stereo/camera-shutter.oga"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            )
+        except Exception:
+            pass
+
+        # Push telemetry to neural bridge
+        try:
+            if "/opt/floworkos/theme" not in sys.path:
+                sys.path.insert(0, "/opt/floworkos/theme")
+            import flowork_neural_bridge
+            pw = frozen_pb.get_width()
+            ph = frozen_pb.get_height()
+            flowork_neural_bridge.set_neural_state(
+                state="tool_use",
+                tool_name="flowork-screenshot",
+                command=f"capture://{pw}x{ph} ({os.path.basename(out_path)})",
+                logs=[
+                    f"Frame: {pw} × {ph} px (fullscreen)",
+                    f"Shutter: 1/500s (instant capture)",
+                    f"Destination: {out_path}",
+                    f"Clipboard: Synchronized (image/png)"
+                ],
+                exit_code=0,
+                duration_ms=30,
+                status="done"
+            )
+        except Exception:
+            pass
+
+        print(out_path)
+        if target_file:
+            sys.exit(0)
+        popup = ScreenshotPreviewPopup(out_path)
+        popup.show_all()
+        Gtk.main()
+        sys.exit(0)
+
+    # 2. Interactive Frozen Snipping Overlay
+    overlay = FrozenSnippingOverlay(
+        frozen_pb,
+        output_path=target_file,
+        niri_overlay=args.niri,
+        ignore_launch_click=args.ignore_launch_click,
+    )
+    overlay.show_all()
+    Gtk.main()
+
+    res = overlay.result_path
+    if not res:
+        # Cancelled by user
+        sys.exit(0)
+
+    # If called with target_file (Chat Sidebar or CLI automation):
+    # Exit immediately with 0, NO popup!
+    if target_file:
+        print(res)
+        sys.exit(0)
+
+    # Standalone mode: Display Action Preview Popup (Copied, Open, Open Folder)
+    try:
+        subprocess.run([
+            "notify-send", "-i", res,
+            "Screenshot Captured",
+            f"{os.path.basename(res)} copied to clipboard"
+        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+
+    popup = ScreenshotPreviewPopup(res)
+    popup.show_all()
+    Gtk.main()
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

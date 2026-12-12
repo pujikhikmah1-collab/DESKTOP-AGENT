@@ -1,0 +1,16 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Screen Recorder
+GenericName=Flowork Screen Studio
+Comment=High-Definition Screen & Audio Recorder with NVENC Hardware Acceleration
+Exec=/usr/local/bin/flowork-rec
+Icon=/opt/floworkos/icons/flowork-recorder.png
+Terminal=false
+Categories=AudioVideo;Recorder;
+Keywords=screen;recorder;studio;capture;video;nvenc;4060;flowork;
+Actions=Stop;
+
+[Desktop Action Stop]
+Name=Stop Recording
+Exec=/usr/local/bin/flowork-rec --stop

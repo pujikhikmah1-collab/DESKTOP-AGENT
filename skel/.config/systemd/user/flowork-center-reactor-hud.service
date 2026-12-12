@@ -1,0 +1,14 @@
+[Unit]
+Description=Flowork OS Center Interactive Reactor HUD (Jarvis / Matrix)
+After=default.target flowork-compositor.service flowork-motion-ambient.service
+
+[Service]
+ExecStart=/opt/floworkos/bin/flowork-center-reactor-hud
+Restart=always
+RestartSec=3
+KillMode=process
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=%h/.Xauthority
+
+[Install]
+WantedBy=default.target

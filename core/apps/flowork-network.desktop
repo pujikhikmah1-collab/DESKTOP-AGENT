@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Flowork Network
+Comment=Manage network connections
+Exec=/opt/floworkos/apps/flowork-network/bin/flowork-network
+Icon=network-wired
+Terminal=false
+Categories=Settings;
+StartupNotify=true
+StartupWMClass=flowork-network

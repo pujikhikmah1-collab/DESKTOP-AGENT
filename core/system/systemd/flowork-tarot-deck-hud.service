@@ -1,0 +1,15 @@
+[Unit]
+Description=Flowork OS Sovereign Quantum Tarot Deck Desktop HUD
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/opt/floworkos/bin/flowork-tarot-deck-hud
+Restart=always
+RestartSec=3
+KillMode=process
+Environment=DISPLAY=:0
+
+[Install]
+WantedBy=graphical-session.target default.target

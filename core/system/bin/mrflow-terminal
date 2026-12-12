@@ -1,0 +1,55 @@
+#!/bin/bash
+export DISPLAY="${DISPLAY:-:0}"
+
+center_window() {
+    local wid="$1"
+    read -r sw sh < <(xdotool getdisplaygeometry 2>/dev/null)
+    eval "$(xdotool getwindowgeometry --shell "$wid" 2>/dev/null)"
+    if [ -n "$WIDTH" ] && [ -n "$HEIGHT" ] && [ -n "$sw" ] && [ -n "$sh" ]; then
+        local target_x=$(( (sw - WIDTH) / 2 ))
+        local target_y=$(( (sh - HEIGHT) / 2 ))
+        xdotool windowmove "$wid" "$target_x" "$target_y" 2>/dev/null
+    fi
+}
+
+EXISTING=$(wmctrl -lx 2>/dev/null | grep -i "mrflow-agent" | awk '{print $1}' | head -n 1)
+if [ -n "$EXISTING" ]; then
+    ACTIVE=$(xdotool getactivewindow 2>/dev/null)
+    EXISTING_DEC=$(printf "%d" "$EXISTING" 2>/dev/null)
+    if [ -n "$ACTIVE" ] && [ "$ACTIVE" -eq "$EXISTING_DEC" ] 2>/dev/null; then
+        xdotool windowminimize "$EXISTING" 2>/dev/null
+    else
+        center_window "$EXISTING"
+        wmctrl -i -a "$EXISTING" 2>/dev/null
+    fi
+    exit 0
+fi
+
+SESSION_SCRIPT="/usr/local/bin/mrflow-session.sh"
+if [ ! -f "$SESSION_SCRIPT" ]; then
+    SESSION_SCRIPT="/opt/floworkos/bin/mrflow-session.sh"
+fi
+
+# Background auto-center daemon on initial launch
+(
+    for _ in $(seq 1 40); do
+        wid=$(wmctrl -lx 2>/dev/null | grep -i "mrflow-agent" | awk '{print $1}' | head -n 1)
+        if [ -n "$wid" ]; then
+            center_window "$wid"
+            break
+        fi
+        sleep 0.05
+    done
+) &
+
+exec alacritty \
+  --class "mrflow-agent,mrflow-agent" \
+  --hold \
+  --option "window.startup_mode=\"Windowed\"" \
+  --option "window.dimensions.columns=100" \
+  --option "window.dimensions.lines=30" \
+  --option "window.opacity=1.0" \
+  --option "colors.transparent_background_colors=false" \
+  --option "colors.primary.background=\"#04070d\"" \
+  -T "MrFlow" \
+  -e "$SESSION_SCRIPT"

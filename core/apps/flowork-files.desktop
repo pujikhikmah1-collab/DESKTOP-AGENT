@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Flowork Files
+Comment=Browse and organize local files
+Exec=/opt/floworkos/apps/flowork-files/bin/flowork-files %U
+Icon=system-file-manager
+Terminal=false
+Categories=X-Flowork;Utility;FileTools;
+StartupNotify=true
+StartupWMClass=flowork-files

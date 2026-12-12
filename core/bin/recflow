@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# 👑 FLOWORK OS — RECFLOW APP LAUNCHER
+# Generated dynamically by Sovereign flow-app CLI Engine.
+# ==============================================================================
+set -e
+
+APP_ID="recflow"
+APP_DIR="/opt/floworkos/apps/recflow"
+RUNNER="/opt/floworkos/apps/recflow/bin/app.py"
+SANDBOX_BIN="/opt/floworkos/bin/flowork-sandbox-exec"
+
+if [ ! -f "$RUNNER" ]; then
+    echo "❌ Error: App runner not found at: $RUNNER" >&2
+    exit 1
+fi
+
+if [ -x "$SANDBOX_BIN" ]; then
+    exec "$SANDBOX_BIN" --app-id "recflow" --profile unrestricted_trusted --detach -- \
+        python3 "$RUNNER" --app-dir "$APP_DIR" --title "RecFlow" "$@" >/dev/null 2>&1 &
+else
+    exec python3 "$RUNNER" --app-dir "$APP_DIR" --title "RecFlow" "$@" >/dev/null 2>&1 &
+fi

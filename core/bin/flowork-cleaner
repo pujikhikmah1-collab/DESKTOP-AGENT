@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export GDK_WAYLAND_WMCLASS=flowork-cleaner
+exec /usr/bin/python3 /opt/floworkos/apps/cleaner/bin/app.py "$@"

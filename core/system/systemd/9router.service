@@ -1,0 +1,14 @@
+[Unit]
+Description=9Router local AI gateway
+After=network.target
+
+[Service]
+Type=simple
+Environment=PATH=/opt/floworkos/apps/9router/bin:/usr/local/lib/nodejs/node-v22.23.5-linux-x64/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=/opt/floworkos/apps/9router
+ExecStart=/opt/floworkos/apps/9router/bin/9router --host 127.0.0.1 --no-browser --skip-update --log
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

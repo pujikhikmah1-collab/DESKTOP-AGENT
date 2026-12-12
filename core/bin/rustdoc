@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Flowork Sovereign Rust Toolchain Dispatcher
+# https://floworkos.com
+export RUSTUP_HOME="${RUSTUP_HOME:-/opt/rustup}"
+if [ -d "$HOME/.rustup" ] && [ ! -d "/opt/rustup" ]; then
+    export RUSTUP_HOME="$HOME/.rustup"
+fi
+if [ -x "$HOME/.cargo/bin/rustdoc" ]; then
+    exec "$HOME/.cargo/bin/rustdoc" "$@"
+elif [ -x "/usr/bin/rustdoc" ]; then
+    exec "/usr/bin/rustdoc" "$@"
+else
+    echo "rustdoc: command not found" >&2
+    exit 127
+fi

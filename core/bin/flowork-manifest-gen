@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+# =============================================================================
+# 👑 Flowork Sovereign OS — Cryptographic Manifest Generator
+# Generates Content-Addressable SHA-256 signatures for delta OTA updates.
+# Co-authored-by: Flowork OS <agent@floworkos.com>
+# =============================================================================
+
+import os
+import sys
+import json
+import gzip
+import time
+import stat
+import hashlib
+import argparse
+import subprocess
+from datetime import datetime, timezone
+
+from flowork_sync_policy import (
+    is_excluded_repo_path,
+    is_safe_symlink_target,
+)
+
+# Sovereign HUD Colors (JetBrains Mono & Matrix Green)
+BOLD = "\033[1m"
+GREEN = "\033[38;2;0;255;102m"
+CYAN = "\033[38;2;0;242;254m"
+AMBER = "\033[38;2;255;184;0m"
+RED = "\033[38;2;255;51;102m"
+MUTED = "\033[38;2;100;116;139m"
+RESET = "\033[0m"
+
+EXCLUDE_DIR_NAMES = {
+    ".git", "node_modules", "user_data", "user_data_chrome",
+    "chats", ".system_generated",
+    "__pycache__", ".cache", ".venv", "venv", "target",
+    "documents", "docs"
+}
+
+EXCLUDE_SUBPATHS = {"history/chats"}
+
+EXCLUDE_FILES = {
+    "vault.json",
+    "episodic_memory.db",
+    "token",
+    "flowork.dev",
+    ".last_alert",
+    ".state.json",
+    "foundry_test_result.json",
+    "test_config.json",
+    "jwt.key",
+    "lightdm.conf",
+    "version.json",
+}
+
+ROOT_EXCLUDE_RELPATHS = {"manifest.json", "manifest.json.gz"}
+
+EXCLUDE_EXTS = (".pid", ".tmp", ".bak", ".log", ".iso", ".pyc", ".pyo", ".img", ".gz")
+
+
+def compute_sha256(filepath):
+    """Computes SHA-256 checksum in 64KB blocks."""
+    hasher = hashlib.sha256()
+    with open(filepath, "rb") as f:
+        while chunk := f.read(65536):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def is_excluded_rel_dir(rel_dir):
+    parts = [p for p in rel_dir.replace("\\", "/").split("/") if p and p != "."]
+    if any(p.lower() in EXCLUDE_DIR_NAMES for p in parts):
+        return True
+    norm = "/".join(parts)
+    if any(norm == sub or norm.endswith("/" + sub) or ("/" + sub + "/") in ("/" + norm + "/") for sub in EXCLUDE_SUBPATHS):
+        return True
+    return is_excluded_repo_path(norm)
+
+
+def is_safe_symlink(rel_path, link_target, repo_dir):
+    if not link_target or link_target in (".", "./"):
+        return False
+    if rel_path.startswith("core/theme/icons/"):
+        return False
+    if link_target.startswith("/home/") or "/home/" in link_target or "awenkaudico" in link_target or "/awenk/" in link_target:
+        return False
+    if rel_path in ROOT_EXCLUDE_RELPATHS:
+        return False
+    target = resolve_target_path(rel_path, repo_dir)
+    return is_safe_symlink_target(target, link_target)
+
+
+def resolve_target_path(rel_path, repo_dir):
+    """Maps repo relative path to target operating system path."""
+    if rel_path.startswith("core/"):
+        return os.path.join("/opt/floworkos", os.path.relpath(rel_path, "core"))
+    elif rel_path.startswith("skel/"):
+        return os.path.join("/etc/skel", os.path.relpath(rel_path, "skel"))
+    elif rel_path.startswith("system/bin/"):
+        return os.path.join("/usr/local/bin", os.path.relpath(rel_path, "system/bin"))
+    elif rel_path.startswith("system/systemd/"):
+        return os.path.join("/etc/systemd/system", os.path.relpath(rel_path, "system/systemd"))
+    elif rel_path.startswith("system/systemd-user/"):
+        return os.path.join("/etc/systemd/user", os.path.relpath(rel_path, "system/systemd-user"))
+    elif rel_path.startswith("system/autostart/"):
+        return os.path.join("/etc/xdg/autostart", os.path.relpath(rel_path, "system/autostart"))
+    elif rel_path.startswith("system/sudoers.d/"):
+        return os.path.join("/etc/sudoers.d", os.path.relpath(rel_path, "system/sudoers.d"))
+    elif rel_path.startswith("system/polkit/"):
+        return os.path.join("/etc/polkit-1/rules.d", os.path.relpath(rel_path, "system/polkit"))
+    elif rel_path.startswith("system/browser-policies/"):
+        return os.path.join("/etc/opt", os.path.relpath(rel_path, "system/browser-policies"))
+    elif rel_path.startswith("system/tmpfiles.d/"):
+        return os.path.join("/etc/tmpfiles.d", os.path.relpath(rel_path, "system/tmpfiles.d"))
+    elif rel_path.startswith("system/applications/"):
+        return os.path.join("/usr/share/applications", os.path.relpath(rel_path, "system/applications"))
+    elif rel_path.startswith("system/calamares/"):
+        return os.path.join("/etc/calamares", os.path.relpath(rel_path, "system/calamares"))
+    elif rel_path.startswith("system/sysctl.d/"):
+        return os.path.join("/etc/sysctl.d", os.path.relpath(rel_path, "system/sysctl.d"))
+    elif rel_path.startswith("system/desktop-directories/"):
+        return os.path.join("/usr/share/desktop-directories", os.path.relpath(rel_path, "system/desktop-directories"))
+    elif rel_path.startswith("system/icons/"):
+        return os.path.join("/usr/share/pixmaps", os.path.relpath(rel_path, "system/icons"))
+    elif rel_path.startswith("system/xsessions/"):
+        return os.path.join("/usr/share/xsessions", os.path.relpath(rel_path, "system/xsessions"))
+    elif rel_path.startswith("system/lightdm/"):
+        return os.path.join("/etc/lightdm", os.path.relpath(rel_path, "system/lightdm"))
+    elif rel_path.startswith("system/networkmanager/"):
+        return os.path.join("/etc/NetworkManager", os.path.relpath(rel_path, "system/networkmanager"))
+    elif rel_path.startswith("system/audio/"):
+        return os.path.join("/etc/pulse", os.path.relpath(rel_path, "system/audio"))
+    elif rel_path.startswith("iso-builder/"):
+        return os.path.join("/opt/floworkos/iso-builder", os.path.relpath(rel_path, "iso-builder"))
+    else:
+        return os.path.join("/opt/floworkos", rel_path)
+
+
+def generate_manifest(repo_dir, output_path=None, quiet=False, mirror_system_manifest=True):
+    repo_dir = os.path.abspath(repo_dir)
+    if not output_path:
+        output_path = os.path.join(repo_dir, "manifest.json")
+    output_rel_path = os.path.relpath(os.path.abspath(output_path), repo_dir).replace(os.sep, "/")
+
+    t_start = time.time()
+
+    # The containing commit cannot be embedded in its own tree; the updater pins it at runtime.
+    commit = ""
+
+    if not quiet:
+        print(f"\n{BOLD}{CYAN}================================================================{RESET}")
+        print(f"{BOLD}{GREEN}  👑 FLOWORK OS — CRYPTOGRAPHIC MANIFEST GENERATOR              {RESET}")
+        print(f"{BOLD}{CYAN}================================================================{RESET}")
+        print(f"{CYAN}→ Repository:{RESET} {repo_dir}")
+        print(f"{CYAN}→ Commit SHA:{RESET} {commit}")
+        print(f"{CYAN}→ Scanning and generating SHA-256 signatures...{RESET}")
+
+    tracked_dirs = ["core", "skel", "system", "iso-builder"]
+    files_manifest = {}
+    symlinks_manifest = {}
+    total_bytes = 0
+
+    ignored_set = set()
+    if os.path.isdir(os.path.join(repo_dir, ".git")):
+        try:
+            out = subprocess.check_output(
+                ["git", "-C", repo_dir, "ls-files", "-i", "--exclude-standard", "-o"],
+                text=True,
+                stderr=subprocess.DEVNULL
+            )
+            ignored_set = set(out.splitlines())
+        except Exception:
+            pass
+
+    for td in tracked_dirs:
+        base = os.path.join(repo_dir, td)
+        if not os.path.exists(base):
+            continue
+
+        for root, dirs, files in os.walk(base):
+            # Capture directory symlinks before pruning/recursion decisions
+            kept_dirs = []
+            for d in dirs:
+                dp = os.path.join(root, d)
+                rel_dp = os.path.relpath(dp, repo_dir)
+                if os.path.islink(dp):
+                    if rel_dp not in ignored_set and d not in EXCLUDE_FILES and not any(d.endswith(ext) for ext in EXCLUDE_EXTS):
+                        link_target = os.readlink(dp)
+                        if is_safe_symlink(rel_dp, link_target, repo_dir):
+                            symlinks_manifest[rel_dp] = {
+                                "link_target": link_target,
+                                "target": resolve_target_path(rel_dp, repo_dir),
+                            }
+                    continue
+                if not is_excluded_rel_dir(rel_dp):
+                    kept_dirs.append(d)
+            dirs[:] = kept_dirs
+
+            for f in files:
+                if f in EXCLUDE_FILES or any(f.endswith(ext) for ext in EXCLUDE_EXTS):
+                    continue
+
+                fp = os.path.join(root, f)
+                rel_path = os.path.relpath(fp, repo_dir)
+                if (
+                    rel_path in ROOT_EXCLUDE_RELPATHS
+                    or rel_path == output_rel_path
+                    or rel_path in ignored_set
+                    or is_excluded_repo_path(rel_path)
+                ):
+                    continue
+
+                if os.path.islink(fp):
+                    link_target = os.readlink(fp)
+                    if is_safe_symlink(rel_path, link_target, repo_dir):
+                        symlinks_manifest[rel_path] = {
+                            "link_target": link_target,
+                            "target": resolve_target_path(rel_path, repo_dir),
+                        }
+                    continue
+
+                if not os.path.isfile(fp):
+                    continue
+
+                target = resolve_target_path(rel_path, repo_dir)
+
+                st = os.stat(fp)
+                if st.st_size > 50 * 1024 * 1024:
+                    continue
+                mode_oct = oct(st.st_mode & 0o777)[2:]
+                file_hash = compute_sha256(fp)
+                total_bytes += st.st_size
+
+                files_manifest[rel_path] = {
+                    "sha256": file_hash,
+                    "size": st.st_size,
+                    "mode": mode_oct,
+                    "target": target
+                }
+
+    now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    hash_input = "".join(f"{k}:{v['sha256']}" for k, v in sorted(files_manifest.items()))
+    hash_input += "".join(f"|L|{k}:{v['link_target']}" for k, v in sorted(symlinks_manifest.items()))
+    manifest_id = hashlib.sha256(hash_input.encode("utf-8")).hexdigest()
+
+    # Smart Delta Check: If manifest_id and commit are identical, skip writing to avoid dirtying git
+    if os.path.exists(output_path):
+        try:
+            with open(output_path, "r", encoding="utf-8") as existing_f:
+                old_data = json.load(existing_f)
+                if old_data.get("manifest_id") == manifest_id and old_data.get("commit") == commit:
+                    duration = time.time() - t_start
+                    if not quiet:
+                        print(f"\n{BOLD}{GREEN}✓ Manifest is already 100% in sync (ID: {manifest_id[:12]}). Zero changes detected.{RESET}")
+                    return True
+        except Exception:
+            pass
+
+    manifest_data = {
+        "format_version": "1.1",
+        "generated_at": now_utc,
+        "version": "1.0.0",
+        "manifest_id": manifest_id,
+        "commit": commit,
+        "branch": "main",
+        "repository": "https://github.com/flowork-os/AI-Operating-System-AI-OS-.git",
+        "raw_base_url": "https://raw.githubusercontent.com/flowork-os/AI-Operating-System-AI-OS-/main",
+        "total_files": len(files_manifest),
+        "total_symlinks": len(symlinks_manifest),
+        "total_bytes": total_bytes,
+        "files": files_manifest,
+        "symlinks": symlinks_manifest
+    }
+
+    # Write uncompressed JSON
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    raw_json = json.dumps(manifest_data, indent=2)
+    with open(output_path, "w", encoding="utf-8") as f:
+        f.write(raw_json)
+
+    # Write gzip compressed version
+    gz_path = f"{output_path}.gz"
+    with gzip.open(gz_path, "wt", encoding="utf-8") as f:
+        f.write(raw_json)
+
+    if mirror_system_manifest:
+        system_manifest = "/opt/floworkos/system/manifest.json"
+        try:
+            os.makedirs(os.path.dirname(system_manifest), exist_ok=True)
+            with open(system_manifest, "w", encoding="utf-8") as f:
+                f.write(raw_json)
+        except Exception:
+            pass
+
+    duration = time.time() - t_start
+    raw_size_kb = len(raw_json.encode("utf-8")) / 1024.0
+    gz_size_kb = os.path.getsize(gz_path) / 1024.0
+
+    if not quiet:
+        print(f"\n{BOLD}{GREEN}✓ Manifest Generated Successfully in {duration:.2f}s!{RESET}")
+        print(f"  * Total Files Indexed: {BOLD}{len(files_manifest)}{RESET}")
+        print(f"  * Total Symlinks:      {BOLD}{len(symlinks_manifest)}{RESET}")
+        print(f"  * Total System Data:   {BOLD}{total_bytes / (1024*1024):.2f} MB{RESET}")
+        print(f"  * Raw Manifest:        {BOLD}{output_path}{RESET} ({raw_size_kb:.1f} KB)")
+        print(f"  * Gzip Compressed:     {BOLD}{gz_path}{RESET} ({gz_size_kb:.1f} KB)")
+        print(f"{CYAN}================================================================{RESET}\n")
+
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Flowork Sovereign OS Cryptographic Manifest Generator")
+    default_repo = os.environ.get("FLOWORK_REPO_DIR") or os.path.expanduser("~/flowork-os-repo")
+    parser.add_argument("--repo-dir", default=default_repo, help="Path to git repository root")
+    parser.add_argument("--output", default=None, help="Output manifest.json path")
+    parser.add_argument("--quiet", action="store_true", help="Quiet operation")
+    parser.add_argument(
+        "--no-system-copy",
+        action="store_true",
+        help="Do not overwrite /opt/floworkos/system/manifest.json",
+    )
+    args = parser.parse_args()
+
+    success = generate_manifest(
+        args.repo_dir,
+        args.output,
+        args.quiet,
+        mirror_system_manifest=not args.no_system_copy,
+    )
+    sys.exit(0 if success else 1)
+
+
+if __name__ == "__main__":
+    main()

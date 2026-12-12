@@ -1,0 +1,17 @@
+{
+  "id": "flowork-volume",
+  "name": "Flowork Volume",
+  "description": "Glass-style playback, recording, and audio device controls",
+  "icon": "audio-volume-high",
+  "category": "Settings",
+  "version": "0.1.0",
+  "runtime": "python3-pyqt6",
+  "dependencies": [
+    "python3-pyqt6",
+    "pulseaudio-utils"
+  ],
+  "entry": {
+    "runner": "/opt/floworkos/apps/flowork-volume/bin/flowork-volume",
+    "gui": "bin/app.py"
+  }
+}

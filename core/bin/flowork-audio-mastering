@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ENGINE_BIN="/opt/floworkos/bin/flowork-audio-mastering-rs"
+
+if [ ! -x "$ENGINE_BIN" ]; then
+    echo "Rust audio-mastering binary not found: $ENGINE_BIN" >&2
+    exit 1
+fi
+
+exec "$ENGINE_BIN" "$@"

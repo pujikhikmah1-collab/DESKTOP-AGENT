@@ -1,0 +1,22 @@
+{
+  "id": "flowork-authenticator",
+  "name": "Flowork Authenticator",
+  "description": "Local encrypted TOTP codes for your accounts",
+  "icon": "security-high",
+  "category": "Security",
+  "version": "1.0.0",
+  "runtime": "python3-pyqt6",
+  "dependencies": [
+    "python3-pyqt6",
+    "python3-cryptography"
+  ],
+  "entry": {
+    "runner": "/opt/floworkos/apps/flowork-authenticator/bin/flowork-authenticator",
+    "gui": "bin/app.py"
+  },
+  "security": {
+    "storage": "AES-256-GCM encrypted local vault",
+    "key_derivation": "scrypt",
+    "network": "none"
+  }
+}

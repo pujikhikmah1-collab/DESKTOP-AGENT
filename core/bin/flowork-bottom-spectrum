@@ -1,0 +1,369 @@
+#!/usr/bin/env python3
+# =============================================================================
+# 🚀 Flowork Sovereign OS — Full-Width Monitor Bottom Audio Spectrum Visualizer
+# Real-Time 32-Band Studio Frequency FFT Analysis & Dynamic Bass-in-Center Layout
+# Translucent Ethereal Cyber Crystal Glass Pillars (Samar, Refined, Click-Through)
+# Strictly Locked on X11 Desktop Background Layer Behind Conduit & Desktop Menus
+# =============================================================================
+
+import os
+import sys
+import json
+import time
+import math
+import ctypes
+import cairo
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkX11", "3.0")
+from gi.repository import Gtk, Gdk, GdkX11, GLib
+
+SHM_PATH = "/dev/shm/flowork-audio-spectrum.json"
+NUM_HALF_BARS = 64
+TOTAL_BARS = NUM_HALF_BARS * 2  # 128 bars total
+VISUALIZER_HEIGHT_RATIO = 0.16
+GREEN_SCREEN_BOTTOM_RATIO = 0.82
+
+# Slender, refined, ethereal cyber crystal pillars (samar, airy, non-intrusive)
+BAR_WIDTH = 6.0
+BAR_GAP = 10.0
+BAR_SLOT = BAR_WIDTH + BAR_GAP
+CORNER_RADIUS = 2.0
+
+
+def set_empty_x11_input_shape(gdk_window):
+    x11 = ctypes.CDLL("libX11.so.6")
+    xext = ctypes.CDLL("libXext.so.6")
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    xext.XShapeCombineRectangles.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_ulong,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+    ]
+    xext.XShapeCombineRectangles.restype = None
+
+    display = x11.XOpenDisplay(None)
+    if not display:
+        raise RuntimeError("Unable to open the X11 display.")
+    try:
+        xid = GdkX11.X11Window.get_xid(gdk_window)
+        xext.XShapeCombineRectangles(display, xid, 2, 0, 0, None, 0, 0, 0)
+        x11.XSync(display, 0)
+    finally:
+        x11.XCloseDisplay(display)
+
+
+def next_beat_impulse(low_frequency_level, baseline, previous_impulse):
+    onset = max(0.0, low_frequency_level - baseline - 0.035)
+    return max(min(onset * 4.0, 1.0), previous_impulse * 0.82)
+
+
+class BottomSpectrumWindow(Gtk.Window):
+    def __init__(self):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+
+        # 1. Desktop background layer attributes: permanent bottom z-order
+        self.set_title("Flowork Bottom Audio Spectrum")
+        self.set_app_paintable(True)
+        self.set_decorated(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
+        self.set_keep_below(True)
+
+        # 2. Monitor dimension inspection
+        screen = self.get_screen()
+        visual = screen.get_rgba_visual()
+        if visual:
+            self.set_visual(visual)
+
+        self.display_w = 2560
+        self.display_h = 1080
+        monitors = screen.get_display().get_n_monitors()
+        if monitors > 0:
+            primary_mon = screen.get_display().get_primary_monitor() or screen.get_display().get_monitor(0)
+            geom = primary_mon.get_geometry()
+            self.display_w = geom.width
+            self.display_h = geom.height
+
+        self.win_w = self.display_w
+        self.win_h = max(96, int(round(self.display_h * VISUALIZER_HEIGHT_RATIO)))
+        self.set_size_request(self.win_w, self.win_h)
+        self.set_default_size(self.win_w, self.win_h)
+
+        screen_bottom = int(round(self.display_h * GREEN_SCREEN_BOTTOM_RATIO))
+        pos_y = max(0, screen_bottom - self.win_h)
+        self.move(0, pos_y)
+
+        # Dynamic physical animation buffers
+        self.bar_heights = [0.0] * TOTAL_BARS
+        self.peak_beads = [0.0] * TOTAL_BARS
+        self.peak_velocities = [0.0] * TOTAL_BARS
+        self.global_alpha = 0.0  # Smooth ethereal fade-in / fade-out
+        self.bass_baseline = 0.0
+        self.beat_impulse = 0.0
+        self.is_active = False
+
+        # Drawing area
+        self.darea = Gtk.DrawingArea()
+        self.darea.connect("draw", self.on_draw)
+        self.add(self.darea)
+
+        # Connect signals
+        self.connect("realize", self.on_realize)
+        self.connect("map-event", self.on_map)
+        self.connect("screen-changed", self.on_screen_changed)
+
+        # Animation heartbeat: 45 FPS (~22ms) smooth rendering
+        GLib.timeout_add(22, self.update_physics)
+
+    def on_screen_changed(self, widget, old_screen=None):
+        screen = self.get_screen()
+        visual = screen.get_rgba_visual()
+        if visual:
+            self.set_visual(visual)
+
+    def on_map(self, widget, _event):
+        gdk_win = widget.get_window()
+        if gdk_win:
+            try:
+                set_empty_x11_input_shape(gdk_win)
+            except (OSError, RuntimeError) as error:
+                print(f"Unable to set spectrum click-through input shape: {error}", file=sys.stderr)
+        return False
+
+    def on_realize(self, widget):
+        gdk_win = self.get_window()
+        if gdk_win:
+            # 100% Click-Through: Empty input region ensures mouse clicks pass through completely
+            empty_region = cairo.Region()
+            gdk_win.input_shape_combine_region(empty_region, 0, 0)
+            try:
+                set_empty_x11_input_shape(gdk_win)
+            except (OSError, RuntimeError) as error:
+                print(f"Unable to set spectrum click-through input shape: {error}", file=sys.stderr)
+
+            # X11 Window Manager lower hints
+            gdk_win.lower()
+            try:
+                gdk_win.set_override_redirect(False)
+            except Exception:
+                pass
+
+        self.set_keep_below(True)
+
+    def update_physics(self):
+        now = time.time()
+        active = False
+        energy = 0.0
+        raw_32_bands = [0.0] * 32
+
+        if os.path.exists(SHM_PATH):
+            try:
+                with open(SHM_PATH, "r") as f:
+                    data = json.load(f)
+                ts = data.get("timestamp", 0)
+                if (now - ts) < 0.60:
+                    active = bool(data.get("active", False))
+                    energy = float(data.get("energy", 0.0))
+                    raw_32_bands = data.get("bands", [0.0] * 32)
+            except Exception:
+                pass
+
+        self.is_active = active and (energy > 0.003 or any(b > 0.008 for b in raw_32_bands))
+
+        bass_level = sum(raw_32_bands[:8]) / 8.0
+        previous_baseline = self.bass_baseline
+        self.beat_impulse = next_beat_impulse(
+            bass_level, previous_baseline, self.beat_impulse
+        )
+        baseline_blend = 0.10 if bass_level > previous_baseline else 0.025
+        self.bass_baseline += (bass_level - previous_baseline) * baseline_blend
+
+        # Target heights calculation (128 bars with Bass-in-Center Stereo Symmetry)
+        half_targets = [0.0] * NUM_HALF_BARS
+        if self.is_active:
+            self.global_alpha = min(
+                0.42, self.global_alpha + 0.08 + self.beat_impulse * 0.06
+            )
+
+            for i in range(NUM_HALF_BARS):
+                band_pos = (
+                    (NUM_HALF_BARS - 1 - i) / float(NUM_HALF_BARS - 1)
+                ) * 31.0
+                idx_low = int(band_pos)
+                idx_high = min(31, idx_low + 1)
+                smooth_frac = band_pos - idx_low
+
+                val = raw_32_bands[idx_low] * (1.0 - smooth_frac) + raw_32_bands[idx_high] * smooth_frac
+                bass_weight = max(0.0, 1.0 - band_pos / 10.0)
+                gain = 1.20 + bass_weight * 0.65
+                gain += self.beat_impulse * (0.12 + bass_weight * 0.80)
+                half_targets[i] = min(1.0, val * gain)
+        else:
+            # Alpha decays smoothly to complete transparency
+            self.global_alpha = max(0.0, self.global_alpha - 0.04)
+
+        # Symmetrical mapping across 128 bars
+        all_targets = [0.0] * TOTAL_BARS
+        for i in range(NUM_HALF_BARS):
+            all_targets[i] = half_targets[i]
+            all_targets[TOTAL_BARS - 1 - i] = half_targets[i]
+
+        max_visual_h = self.win_h - 24.0
+
+        for i in range(TOTAL_BARS):
+            target_val = all_targets[i]
+            target_h = max(0.0, target_val * max_visual_h)
+
+            curr_h = self.bar_heights[i]
+            if target_h > curr_h:
+                self.bar_heights[i] = curr_h * 0.08 + target_h * 0.92
+            else:
+                self.bar_heights[i] = curr_h * 0.85 + target_h * 0.15
+
+            # Floating peak bead gravity physics
+            h = self.bar_heights[i]
+            if h >= self.peak_beads[i]:
+                self.peak_beads[i] = h
+                self.peak_velocities[i] = 0.0
+            else:
+                self.peak_velocities[i] += 1.35
+                self.peak_beads[i] = max(h, self.peak_beads[i] - self.peak_velocities[i])
+
+        if self.global_alpha > 0.005 or self.is_active:
+            self.darea.queue_draw()
+
+        return True
+
+    def on_draw(self, widget, cr):
+        # 1. Clear background to 100% transparent
+        cr.save()
+        cr.set_operator(cairo.OPERATOR_CLEAR)
+        cr.paint()
+        cr.restore()
+
+        if self.global_alpha <= 0.005:
+            return False
+
+        alpha = self.global_alpha
+        w = float(self.win_w)
+        h = float(self.win_h)
+        base_y = h
+
+        # Calculate centered layout for 128 slender bars
+        total_span = TOTAL_BARS * BAR_SLOT - BAR_GAP
+        start_x = max(20.0, (w - total_span) / 2.0)
+
+        # 2. Beat-reactive aurora glow wave
+        max_h = max(self.bar_heights) if self.bar_heights else 0.0
+        if max_h > 15.0:
+            cr.save()
+            glow_grad = cairo.LinearGradient(w / 2.0, base_y, w / 2.0, base_y - max_h * 0.9)
+            glow_grad.add_color_stop_rgba(
+                0.0, 0.0, 0.70, 0.90, (0.07 + 0.15 * self.beat_impulse) * alpha
+            )
+            glow_grad.add_color_stop_rgba(
+                0.5, 0.0, 0.95, 0.50, (0.035 + 0.09 * self.beat_impulse) * alpha
+            )
+            glow_grad.add_color_stop_rgba(1.0, 0.0, 0.0, 0.0, 0.0)
+
+            cr.set_source(glow_grad)
+            cr.move_to(0, base_y)
+            for i in range(TOTAL_BARS):
+                bx = start_x + i * BAR_SLOT + (BAR_WIDTH / 2.0)
+                by = base_y - self.bar_heights[i] * 0.85
+                cr.line_to(bx, by)
+            cr.line_to(w, base_y)
+            cr.close_path()
+            cr.fill()
+            cr.restore()
+
+        # 3. Render Cyber Crystal Pillars & Floating Beads
+        for i in range(TOTAL_BARS):
+            bar_h = self.bar_heights[i]
+            if bar_h < 1.0:
+                continue
+
+            bx = start_x + i * BAR_SLOT
+            by = base_y - bar_h
+
+            r = min(CORNER_RADIUS, BAR_WIDTH / 2.0)
+
+            # Subtly rounded crystal pillar path
+            cr.new_sub_path()
+            cr.arc(bx + BAR_WIDTH - r, by + r, r, -0.5 * math.pi, 0)
+            cr.line_to(bx + BAR_WIDTH, base_y)
+            cr.line_to(bx, base_y)
+            cr.arc(bx + r, by + r, r, math.pi, 1.5 * math.pi)
+            cr.close_path()
+
+            # Translucent Cyber Crystal Body Gradient (Samar, delicate, ethereal)
+            grad = cairo.LinearGradient(bx, base_y, bx, by)
+            grad.add_color_stop_rgba(0.00, 0.00, 0.20, 0.30, 0.04 * alpha)  # Base deep teal
+            grad.add_color_stop_rgba(0.30, 0.00, 0.95, 0.55, 0.24 * alpha)  # Soft emerald matrix
+            grad.add_color_stop_rgba(0.70, 0.00, 0.85, 1.00, 0.42 * alpha)  # Cyber cyan
+            grad.add_color_stop_rgba(
+                1.00, 0.85, 0.35, 1.00, (0.48 + 0.16 * self.beat_impulse) * alpha
+            )  # Translucent neon violet
+
+            cr.set_source(grad)
+            cr.fill()
+
+            # Subtle Specular Cap (Delicate luminous tip)
+            if bar_h > 4.0:
+                cr.save()
+                cr.new_sub_path()
+                cr.arc(bx + BAR_WIDTH - r, by + r, r, -0.5 * math.pi, 0)
+                cr.line_to(bx + BAR_WIDTH, by + 3.0)
+                cr.line_to(bx, by + 3.0)
+                cr.arc(bx + r, by + r, r, math.pi, 1.5 * math.pi)
+                cr.close_path()
+                cr.set_source_rgba(
+                    0.95, 1.0, 1.0, (0.45 + 0.15 * self.beat_impulse) * alpha
+                )
+                cr.fill()
+                cr.restore()
+
+            # Floating Gravity Peak Bead (Delicate, soft glowing bead)
+            peak_h = self.peak_beads[i]
+            if peak_h > bar_h + 1.5:
+                p_y = base_y - peak_h - 2.0
+                p_w = BAR_WIDTH
+                p_h = 2.0
+                r_bead = 1.0
+
+                cr.new_sub_path()
+                cr.arc(bx + p_w - r_bead, p_y + r_bead, r_bead, -0.5 * math.pi, 0)
+                cr.arc(bx + p_w - r_bead, p_y + p_h - r_bead, r_bead, 0, 0.5 * math.pi)
+                cr.arc(bx + r_bead, p_y + p_h - r_bead, r_bead, 0.5 * math.pi, math.pi)
+                cr.arc(bx + r_bead, p_y + r_bead, r_bead, math.pi, 1.5 * math.pi)
+                cr.close_path()
+
+                cr.set_source_rgba(
+                    0.85, 0.95, 1.0, (0.55 + 0.25 * self.beat_impulse) * alpha
+                )
+                cr.fill()
+
+        return False
+
+
+def main():
+    win = BottomSpectrumWindow()
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,18 @@
+{
+  "id": "flowork-files",
+  "name": "Flowork Files",
+  "description": "A compact transparent folder and file browser for Flowork OS",
+  "icon": "system-file-manager",
+  "category": "Utilities",
+  "version": "0.1.0",
+  "runtime": "rust-gtk3-layer-shell",
+  "dependencies": [
+    "libgtk-3-0",
+    "libgtk-layer-shell0",
+    "libcairo2"
+  ],
+  "entry": {
+    "runner": "/opt/floworkos/apps/flowork-files/bin/flowork-files",
+    "gui": "bin/flowork-files"
+  }
+}

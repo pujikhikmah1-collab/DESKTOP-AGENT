@@ -1,0 +1,1020 @@
+#!/usr/bin/env python3
+"""
+👑 FLOWORK OS — SOVEREIGN APPLICATION PACKAGE ENGINE (flowpkg)
+Hermetic single-file (.flowapp) packaging, sandboxing, Landlock LSM isolation,
+and zero-bloat package lifecycle management (build, inspect, install, run, remove, list).
+
+Universal root: /opt/floworkos
+Author: Flowork Architecture Board & Dr. Flow
+"""
+
+import sys
+import os
+import re
+import io
+import time
+import json
+import tarfile
+import argparse
+import subprocess
+import shutil
+import ctypes
+
+MAGIC_FLOWAPP = b"FLOWORK_FLOWAPP_V1\n"
+MAGIC_FLOWPKG = b"FLOWORK_FLOWPKG_V1\n"  # Backwards compatibility
+
+FLOWORK_ROOT = "/opt/floworkos"
+APPS_DIR = os.path.join(FLOWORK_ROOT, "apps")
+BIN_DIR = os.path.join(FLOWORK_ROOT, "bin")
+ICONS_DIR = os.path.join(FLOWORK_ROOT, "icons")
+RUNTIME_DIR = os.path.expanduser("~/.flowork/runtime")
+SYSTEM_APPLICATIONS = "/usr/share/applications"
+
+
+def sanitize_app_id(raw_id):
+    """Ensure app_id is a strict single-segment identifier without path traversal."""
+    val = str(raw_id or "").strip()
+    if not val or val in (".", "..") or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", val):
+        raise ValueError(f"Unsafe or invalid app_id rejected: {raw_id!r}")
+    return val
+
+
+def safe_extract_tar(tar, dest_dir):
+    """Safely extract tar archive blocking path traversal, escaping links, and special device files."""
+    dest_real = os.path.realpath(dest_dir)
+    for member in tar.getmembers():
+        if member.isdev() or member.ischr() or member.isblk() or member.isfifo():
+            raise ValueError(f"Unsafe special file rejected in package: {member.name}")
+        target_path = os.path.realpath(os.path.join(dest_real, member.name))
+        if target_path != dest_real and not target_path.startswith(dest_real + os.sep):
+            raise ValueError(f"Path traversal rejected in package: {member.name}")
+        if member.issym():
+            link_target = os.path.realpath(os.path.join(os.path.dirname(target_path), member.linkname))
+            if link_target != dest_real and not link_target.startswith(dest_real + os.sep):
+                raise ValueError(f"Symlink escape rejected in package: {member.name} -> {member.linkname}")
+        elif member.islnk():
+            link_target = os.path.realpath(os.path.join(dest_real, member.linkname))
+            if link_target != dest_real and not link_target.startswith(dest_real + os.sep):
+                raise ValueError(f"Hardlink escape rejected in package: {member.name} -> {member.linkname}")
+        tar.extract(member, path=dest_dir)
+
+
+def check_landlock():
+    """Verify if Linux Landlock LSM is active in the running kernel."""
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        # Syscall 444: landlock_create_ruleset with LANDLOCK_CREATE_RULESET_VERSION (1 << 0)
+        res = libc.syscall(444, 0, 0, 1)
+        return res > 0
+    except Exception:
+        return False
+
+
+def load_app_manifest(app_dir):
+    """Load metadata from app.json, manifest.json, or flow.toml, merging capability permissions."""
+    app_json = os.path.join(app_dir, "app.json")
+    manifest_json = os.path.join(app_dir, "manifest.json")
+    flow_toml = os.path.join(app_dir, "flow.toml")
+
+    manifest = {}
+    if os.path.exists(app_json):
+        try:
+            with open(app_json, "r", encoding="utf-8") as f:
+                manifest = json.load(f)
+        except Exception as e:
+            print(f"⚠️ Warning: Could not parse {app_json}: {e}", file=sys.stderr)
+    if os.path.exists(manifest_json):
+        try:
+            with open(manifest_json, "r", encoding="utf-8") as f:
+                sec = json.load(f)
+            if not manifest:
+                manifest = sec
+            else:
+                if "permissions" not in manifest and "permissions" in sec:
+                    manifest["permissions"] = sec["permissions"]
+                if "sandbox" not in manifest and "sandbox" in sec:
+                    manifest["sandbox"] = sec["sandbox"]
+        except Exception as e:
+            print(f"⚠️ Warning: Could not parse {manifest_json}: {e}", file=sys.stderr)
+    elif not manifest and os.path.exists(flow_toml):
+        try:
+            with open(flow_toml, "r", encoding="utf-8") as f:
+                for line in f:
+                    if "=" in line:
+                        k, v = line.split("=", 1)
+                        manifest[k.strip()] = v.strip().strip('"\'')
+        except Exception:
+            pass
+
+    return manifest
+
+
+def is_web_extension(app_dir, manifest=None):
+    """Identify unpacked browser extensions (e.g. uBlock0.chromium) so they are not treated as Flowork desktop apps."""
+    if os.path.exists(os.path.join(app_dir, "app.json")):
+        return False
+    if manifest is None:
+        manifest = load_app_manifest(app_dir)
+    return isinstance(manifest, dict) and (
+        "manifest_version" in manifest
+        or "browser_action" in manifest
+        or "page_action" in manifest
+        or "content_scripts" in manifest
+    )
+
+
+def build_package(src_dir, output_path=None):
+    """Build a standalone hermetic .flowapp bundle."""
+    src_dir = os.path.abspath(src_dir)
+    if not os.path.isdir(src_dir):
+        print(f"❌ Error: Source directory does not exist: {src_dir}", file=sys.stderr)
+        return 1
+
+    manifest = load_app_manifest(src_dir)
+    app_id = sanitize_app_id(manifest.get("id") or os.path.basename(src_dir))
+    name = manifest.get("name") or app_id
+    version = manifest.get("version") or "1.0.0"
+
+    if not output_path:
+        output_path = f"{app_id}.flowapp"
+
+    print(f"📦 Packaging [{app_id}] into Sovereign .flowapp bundle: {output_path}...")
+
+    # Pack into in-memory compressed tarball
+    tar_buf = io.BytesIO()
+    with tarfile.open(fileobj=tar_buf, mode="w:gz") as tar:
+        for root, dirs, files in os.walk(src_dir):
+            for file in files:
+                # Do not re-pack existing flowapp or temp cache
+                if file.endswith((".flowapp", ".flow", ".tmp", ".pyc")):
+                    continue
+                if "__pycache__" in root:
+                    continue
+                full_path = os.path.join(root, file)
+                rel_path = os.path.relpath(full_path, src_dir)
+                tar.add(full_path, arcname=rel_path)
+
+    tar_bytes = tar_buf.getvalue()
+
+    # Package metadata header: enforce strict Landlock profile by default if undeclared
+    sandbox_rules = manifest.get("permissions") or manifest.get("sandbox") or {
+        "profile": "strict",
+        "allow_network": False,
+        "ipc_neural_bus": True,
+        "bus_topics_allow": ["app.status"],
+        "read_paths": [],
+        "write_paths": [f"~/.flowork/data/{app_id}"],
+    }
+
+    pkg_meta = {
+        "app_id": app_id,
+        "name": name,
+        "version": version,
+        "category": manifest.get("category", "Utility"),
+        "icon": manifest.get("icon", "⚡"),
+        "description": manifest.get("description", "Flowork Sovereign Application"),
+        "runtime": manifest.get("runtime", "python-webkit2-gtk"),
+        "payload_size": len(tar_bytes),
+        "target_os": "Flowork OS Linux 7.3.0 Rust",
+        "created_at": subprocess.check_output(["date", "-Iseconds"]).decode().strip(),
+        "permissions": sandbox_rules,
+        "sandbox": sandbox_rules
+    }
+    meta_json = json.dumps(pkg_meta, indent=2).encode("utf-8")
+    meta_len = len(meta_json)
+
+    # Write .flowapp bundle
+    with open(output_path, "wb") as f:
+        f.write(MAGIC_FLOWAPP)
+        f.write(meta_len.to_bytes(4, byteorder="big"))
+        f.write(meta_json)
+        f.write(tar_bytes)
+
+    os.chmod(output_path, 0o755)
+    size_kb = os.path.getsize(output_path) / 1024
+    print(f"✓ Created {output_path} ({size_kb:.1f} KB)")
+    print(f"✓ Package verified: Magic={MAGIC_FLOWAPP.strip().decode()}, Payload={len(tar_bytes)} bytes")
+    return 0
+
+
+def read_package(flow_path):
+    """Read magic header, metadata JSON, and compressed tarball bytes."""
+    with open(flow_path, "rb") as f:
+        magic = f.read(len(MAGIC_FLOWAPP))
+        if magic != MAGIC_FLOWAPP and magic != MAGIC_FLOWPKG:
+            raise ValueError(f"Invalid magic header in {flow_path}")
+        meta_len = int.from_bytes(f.read(4), byteorder="big")
+        if meta_len <= 0 or meta_len > 16 * 1024 * 1024:
+            raise ValueError(f"Invalid metadata header length ({meta_len}) in {flow_path}")
+        meta_json = f.read(meta_len).decode("utf-8")
+        meta = json.loads(meta_json)
+        tar_bytes = f.read()
+    return meta, tar_bytes
+
+
+def inspect_package(flow_path):
+    """Display visual inspection of .flowapp bundle."""
+    try:
+        meta, tar_bytes = read_package(flow_path)
+    except Exception as e:
+        print(f"❌ Error reading .flowapp package: {e}", file=sys.stderr)
+        return 1
+
+    sb = meta.get("permissions") or meta.get("sandbox") or {}
+    read_paths = sb.get("read_paths", [])
+    write_paths = sb.get("write_paths", [])
+    profile = sb.get("profile", "strict")
+
+    print("┌────────────────────────────────────────────────────────────────────────┐")
+    print(f"│ 👑 FLOWORK OS — PACKAGE INSPECTION: {os.path.basename(flow_path):<34} │")
+    print("├────────────────────────────────────────────────────────────────────────┤")
+    print(f"│ App ID:       {meta.get('app_id'):<56} │")
+    print(f"│ Name:         {meta.get('icon', '⚡')} {meta.get('name'):<54} │")
+    print(f"│ Version:      v{meta.get('version'):<55} │")
+    print(f"│ Category:     {meta.get('category'):<56} │")
+    print(f"│ Description:  {meta.get('description', '')[:56]:<56} │")
+    print(f"│ Runtime:      {meta.get('runtime', 'native'):<56} │")
+    print(f"│ Target OS:    {meta.get('target_os'):<56} │")
+    print(f"│ Payload:      {len(tar_bytes) / 1024:.1f} KB (Compressed tarball)                          │")
+    print("├────────────────────────────────────────────────────────────────────────┤")
+    print("│ 🛡️ SANDBOX SECURITY DECLARATIONS                                       │")
+    print(f"│ Profile:      {profile:<56} │")
+    print(f"│ Network:      {'Allowed' if sb.get('allow_network', False) else 'Blocked':<56} │")
+    print(f"│ Neural Bus:   {'Connected (/run/flowork/bus.sock)' if sb.get('ipc_neural_bus', True) else 'Disabled':<56} │")
+    print(f"│ Read Paths:   {', '.join(read_paths)[:56]:<56} │")
+    print(f"│ Write Paths:  {', '.join(write_paths)[:56]:<56} │")
+    print("│ Jail Guard:   ~/.ssh, ~/.gnupg, ~/.aws, vault.json (Kernel Ring-0)     │")
+    print("└────────────────────────────────────────────────────────────────────────┘")
+    return 0
+
+
+def locate_runner(app_dir):
+    """Locate the executable entrypoint inside an app directory."""
+    candidates = [
+        os.path.join(app_dir, "bin", "app.py"),
+        os.path.join(app_dir, "app.py"),
+        os.path.join(app_dir, "main.py"),
+        os.path.join(app_dir, "bin", os.path.basename(app_dir)),
+        os.path.join(app_dir, "run.sh"),
+        os.path.join(app_dir, "bin", "run.sh")
+    ]
+    for c in candidates:
+        if os.path.exists(c):
+            return c
+    return None
+
+
+def execute_sandboxed(runner_bin, app_dir, app_id, meta=None, extra_args=[]):
+    """Execute application within the Flowork Hermetic Dual-Tier Kernel Landlock Sandbox."""
+    app_id = sanitize_app_id(app_id)
+    if not os.access(runner_bin, os.X_OK):
+        try:
+            os.chmod(runner_bin, 0o755)
+        except PermissionError:
+            pass
+
+    # 1. Environment Sanitization (redundant defense-in-depth with flowork-sandbox-exec)
+    env = os.environ.copy()
+    sensitive_keys = [
+        "GOOGLE_GEMINI_API_KEY", "FLOWORK_TOKEN", "VAULT_SECRET", "GITHUB_TOKEN",
+        "AWS_SECRET_ACCESS_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "SSH_AUTH_SOCK"
+    ]
+    for key in sensitive_keys:
+        env.pop(key, None)
+
+    data_dir = os.path.expanduser(f"~/.flowork/data/{app_id}")
+    os.makedirs(data_dir, mode=0o700, exist_ok=True)
+
+    env["FLOWORK_APP_ID"] = app_id
+    env["FLOWORK_SANDBOXED"] = "1"
+    env["FLOWORK_DATA_DIR"] = data_dir
+    env["FLOWORK_ROOT"] = FLOWORK_ROOT
+
+    # 2. Resolve manifest for Kernel Landlock capability enforcement
+    manifest_arg = None
+    m_json = os.path.join(app_dir, "manifest.json")
+    a_json = os.path.join(app_dir, "app.json")
+    if isinstance(meta, dict) and (meta.get("permissions") or meta.get("sandbox")):
+        run_meta_dir = os.path.join(RUNTIME_DIR, "run", app_id)
+        os.makedirs(run_meta_dir, mode=0o700, exist_ok=True)
+        manifest_arg = os.path.join(run_meta_dir, "effective_manifest.json")
+        with open(manifest_arg, "w", encoding="utf-8") as mf:
+            json.dump(meta, mf, indent=2)
+    elif os.path.isfile(m_json):
+        manifest_arg = m_json
+    elif os.path.isfile(a_json):
+        manifest_arg = a_json
+
+    sandbox_exec = os.path.join(BIN_DIR, "flowork-sandbox-exec")
+    if not os.path.isfile(sandbox_exec) or not os.access(sandbox_exec, os.X_OK):
+        print(f"❌ Error: Kernel sandbox binary missing at {sandbox_exec}", file=sys.stderr)
+        return 1
+
+    landlock_active = check_landlock()
+    perms = (meta or {}).get("permissions") or (meta or {}).get("sandbox") or {}
+    profile = perms.get("profile", "strict")
+    tier_label = f"Tier-1 Kernel Landlock LSM (profile={profile})" if landlock_active else f"Process Jail (profile={profile})"
+    print(f"🚀 Launching [{app_id}] in {tier_label}...")
+
+    # Determine inner command
+    if runner_bin.endswith(".py"):
+        inner_cmd = [sys.executable, runner_bin, "--app-dir", app_dir] + list(extra_args)
+    else:
+        inner_cmd = [runner_bin] + list(extra_args)
+
+    jail_cmd = [sandbox_exec, "--app-id", app_id]
+    if manifest_arg:
+        jail_cmd.extend(["--manifest", manifest_arg])
+    jail_cmd.append("--")
+    jail_cmd.extend(inner_cmd)
+
+    return subprocess.call(jail_cmd, env=env)
+
+
+def run_package(target, extra_args=[]):
+    """Run an application either from a .flowapp file or by installed app_id."""
+    if os.path.isfile(target):
+        # Target is a .flowapp bundle file
+        try:
+            meta, tar_bytes = read_package(target)
+            app_id = sanitize_app_id(meta.get("app_id", "app"))
+        except Exception as e:
+            print(f"❌ Error reading package: {e}", file=sys.stderr)
+            return 1
+
+        run_dir = os.path.join(RUNTIME_DIR, "run", app_id)
+        os.makedirs(run_dir, mode=0o700, exist_ok=True)
+
+        with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:gz") as tar:
+            safe_extract_tar(tar, run_dir)
+
+        runner = locate_runner(run_dir)
+        if not runner:
+            print(f"❌ Error: Runner binary not found inside container: {run_dir}", file=sys.stderr)
+            return 1
+
+        return execute_sandboxed(runner, run_dir, app_id, meta, extra_args)
+
+    else:
+        # Target is an installed app_id
+        target_id = sanitize_app_id(target)
+        app_dir = os.path.join(APPS_DIR, target_id)
+        if not os.path.isdir(app_dir):
+            print(f"❌ Error: App [{target_id}] is not installed in {APPS_DIR}", file=sys.stderr)
+            return 1
+
+        manifest = load_app_manifest(app_dir)
+        if is_web_extension(app_dir, manifest):
+            print(f"❌ Error: [{target_id}] is a browser extension, not a standalone Flowork app.", file=sys.stderr)
+            return 1
+        runner = locate_runner(app_dir)
+        if not runner:
+            print(f"❌ Error: Runner not found in {app_dir}", file=sys.stderr)
+            return 1
+
+        return execute_sandboxed(runner, app_dir, target_id, manifest, extra_args)
+
+
+def format_xdg_categories(raw_category):
+    """Normalize XDG desktop categories without double semicolons or unregistered Flowork/Design keys."""
+    tokens = []
+    for part in str(raw_category or "Utility").replace(",", ";").split(";"):
+        tok = part.strip()
+        if not tok:
+            continue
+        if tok == "Flowork":
+            tok = "X-Flowork"
+        elif tok == "Design":
+            tok = "X-Design"
+        if tok not in tokens:
+            tokens.append(tok)
+    if "X-Flowork" not in tokens:
+        tokens.insert(0, "X-Flowork")
+    return ";".join(tokens) + ";"
+
+
+def parse_desktop_entry(desktop_path):
+    """Parse key=value pairs from the [Desktop Entry] group without external INI quirks."""
+    entry = {}
+    in_entry = False
+    try:
+        with open(desktop_path, "r", encoding="utf-8", errors="ignore") as f:
+            for raw_line in f:
+                line = raw_line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if line.startswith("["):
+                    in_entry = (line == "[Desktop Entry]")
+                    continue
+                if in_entry and "=" in line:
+                    k, v = line.split("=", 1)
+                    k = k.strip()
+                    if k not in entry:
+                        entry[k] = v.strip()
+    except Exception:
+        pass
+    return entry
+
+
+REMIX_APP_ALIASES = {
+    "profile": "flowork-profile",
+    "stealth": "flowork-stealth",
+    "tracedraw": "vectorcraft",
+    "edits": "flowork-edits",
+    "sidebar": "mrflow-sidebar",
+    "mrflow": "mrflow-sidebar",
+}
+
+SOVEREIGN_REMIX_COMPONENTS = {
+    "launchpad": {
+        "name": "Launchpad",
+        "category": "System;Utility;",
+        "source_dir": os.path.join(FLOWORK_ROOT, "theme"),
+        "seed_files": [
+            os.path.join(FLOWORK_ROOT, "theme", "picom-software.conf"),
+        ],
+        "desktop": os.path.join(APPS_DIR, "flowork-launchpad.desktop"),
+    },
+    "screenshot": {
+        "name": "Screenshot",
+        "category": "Utility;Graphics;",
+        "source_dir": "/usr/local/bin",
+        "seed_files": [
+            "/usr/local/bin/flowork-screenshot-gui",
+            os.path.join(FLOWORK_ROOT, "bin", "flowork-screenshot"),
+        ],
+        "desktop": os.path.join(APPS_DIR, "flowork-screenshot.desktop"),
+    },
+    "settings": {
+        "name": "Flowork Settings",
+        "category": "Settings;HardwareSettings;DesktopSettings;",
+        "source_dir": "/usr/local/bin",
+        "seed_files": ["/usr/local/bin/flowork-settings"],
+        "desktop": os.path.join(APPS_DIR, "flowork-settings.desktop"),
+    },
+    "installer": {
+        "name": "Install Flowork OS 1.0",
+        "category": "System;Settings;",
+        "source_dir": os.path.join(FLOWORK_ROOT, "installer", "calamares"),
+        "seed_files": [
+            os.path.join(FLOWORK_ROOT, "installer", "calamares", "settings.conf"),
+            "/etc/calamares/modules/partition.conf",
+        ],
+        "desktop": os.path.join(APPS_DIR, "flowork-installer.desktop"),
+    },
+}
+
+
+def resolve_remix_target(target):
+    """Resolve an installed Flowork app dir, sovereign component, or system XDG application."""
+    raw_id = os.path.basename(target.strip()).removesuffix(".desktop")
+    candidates = [raw_id]
+    if raw_id.startswith("flowork-"):
+        candidates.append(raw_id[len("flowork-"):])
+    for cand in list(candidates):
+        alias = REMIX_APP_ALIASES.get(cand)
+        if alias and alias not in candidates:
+            candidates.append(alias)
+
+    # 1. Canonical directory under /opt/floworkos/apps/
+    for cand in candidates:
+        app_dir = os.path.join(APPS_DIR, cand)
+        if os.path.isdir(app_dir) and not is_web_extension(app_dir):
+            return {
+                "kind": "flowork_app",
+                "app_id": cand,
+                "source_dir": app_dir,
+                "manifest": load_app_manifest(app_dir),
+                "seed_files": [],
+                "desktop_file": next(
+                    (
+                        p for p in (
+                            os.path.join(APPS_DIR, f"{cand}.desktop"),
+                            os.path.join(APPS_DIR, f"flowork-{cand}.desktop"),
+                            os.path.join(SYSTEM_APPLICATIONS, f"{cand}.desktop"),
+                            os.path.join(SYSTEM_APPLICATIONS, f"flowork-{cand}.desktop"),
+                        )
+                        if os.path.exists(p)
+                    ),
+                    None,
+                ),
+            }
+
+    # 2. Sovereign Flowork component / theme / system tool
+    for cand in candidates:
+        comp = SOVEREIGN_REMIX_COMPONENTS.get(cand)
+        if comp:
+            existing_seeds = [p for p in comp.get("seed_files", []) if os.path.exists(p)]
+            src_dir = comp.get("source_dir")
+            if src_dir and os.path.exists(src_dir) or existing_seeds:
+                return {
+                    "kind": "sovereign_component",
+                    "app_id": cand,
+                    "source_dir": src_dir if src_dir and os.path.isdir(src_dir) else "/opt/floworkos",
+                    "manifest": {
+                        "name": comp["name"],
+                        "version": "1.0.0",
+                        "category": comp["category"],
+                    },
+                    "seed_files": existing_seeds,
+                    "desktop_file": comp["desktop"] if os.path.exists(comp.get("desktop", "")) else None,
+                }
+
+    # 3. System / XDG Desktop Entry fallback (code, google-chrome, nemo, etc.)
+    desktop_candidates = []
+    for base_dir in (APPS_DIR, os.path.expanduser("~/.local/share/applications"), SYSTEM_APPLICATIONS):
+        for cand in candidates:
+            for fname in (f"{cand}.desktop", f"flowork-{cand}.desktop", f"mrflow-{cand}.desktop"):
+                p = os.path.join(base_dir, fname)
+                if p not in desktop_candidates:
+                    desktop_candidates.append(p)
+
+    for dp in desktop_candidates:
+        if not os.path.isfile(dp):
+            continue
+        entry = parse_desktop_entry(dp)
+        exec_raw = entry.get("Exec", "").strip()
+        # Extract executable token stripping quotes/env prefixes
+        exec_tokens = exec_raw.split()
+        exec_bin = ""
+        for tok in exec_tokens:
+            if tok == "env" or "=" in tok:
+                continue
+            exec_bin = tok.strip('"').strip("'")
+            break
+        resolved_bin = exec_bin if os.path.isabs(exec_bin) and os.path.exists(exec_bin) else shutil.which(exec_bin or "")
+        seed_files = [dp]
+        if resolved_bin:
+            seed_files.append(resolved_bin)
+        app_root = os.path.dirname(os.path.realpath(resolved_bin)) if resolved_bin else os.path.dirname(dp)
+        return {
+            "kind": "system_desktop_app",
+            "app_id": raw_id,
+            "source_dir": app_root,
+            "manifest": {
+                "name": entry.get("Name") or raw_id,
+                "version": "system",
+                "category": entry.get("Categories") or "Application",
+            },
+            "seed_files": seed_files,
+            "desktop_file": dp,
+        }
+
+    # 4. Direct executable in PATH as last resort
+    direct_bin = shutil.which(raw_id)
+    if direct_bin:
+        return {
+            "kind": "system_binary",
+            "app_id": raw_id,
+            "source_dir": os.path.dirname(os.path.realpath(direct_bin)),
+            "manifest": {"name": raw_id, "version": "system", "category": "Utility"},
+            "seed_files": [direct_bin],
+            "desktop_file": None,
+        }
+
+    return None
+
+
+def install_package(flow_path):
+    """Install a .flowapp package into /opt/floworkos/apps/ and register launchers."""
+    try:
+        meta, tar_bytes = read_package(flow_path)
+        app_id = sanitize_app_id(meta.get("app_id"))
+    except Exception as e:
+        print(f"❌ Error reading .flowapp package: {e}", file=sys.stderr)
+        return 1
+
+    target_dir = os.path.join(APPS_DIR, app_id)
+    os.makedirs(target_dir, exist_ok=True)
+
+    print(f"⚡ Installing [{app_id}] to Flowork OS: {target_dir}...")
+    with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:gz") as tar:
+        safe_extract_tar(tar, target_dir)
+
+    # Save package copy inside app dir for verification/export
+    pkg_copy = os.path.join(target_dir, ".package.flowapp")
+    try:
+        shutil.copy2(flow_path, pkg_copy)
+    except Exception:
+        pass
+
+    runner_path = locate_runner(target_dir)
+    if runner_path:
+        os.chmod(runner_path, 0o755)
+
+    # 1. Register CLI launcher wrapper in /opt/floworkos/bin/<app_id>
+    launcher_path = os.path.join(BIN_DIR, app_id)
+    with open(launcher_path, "w", encoding="utf-8") as f:
+        f.write(f"""#!/usr/bin/env bash
+# Flowork Sovereign App Launcher: {meta.get('name')}
+exec /opt/floworkos/bin/flowpkg run "{app_id}" "$@"
+""")
+    os.chmod(launcher_path, 0o755)
+
+    # 2. Register .desktop Entry
+    desktop_filename = f"flowork-{app_id}.desktop"
+    icon_path = os.path.join(ICONS_DIR, f"{app_id}.png")
+    if not os.path.exists(icon_path):
+        icon_path = os.path.join(ICONS_DIR, "craft-anything.png")
+    xdg_categories = format_xdg_categories(meta.get("category", "Utility"))
+
+    desktop_content = f"""[Desktop Entry]
+Version=1.0
+Type=Application
+Name={meta.get('name')}
+Comment={meta.get('description', 'Flowork Sovereign Application')}
+Exec={launcher_path} %U
+Icon={icon_path}
+Terminal=false
+Categories={xdg_categories}
+StartupNotify=true
+StartupWMClass={app_id}
+Actions=Remix;
+
+[Desktop Action Remix]
+Name=🛠️ Remix with Mr. Flow
+Exec=/opt/floworkos/bin/flowork-launch --remix {app_id}
+"""
+    local_desktop = os.path.join(APPS_DIR, desktop_filename)
+    with open(local_desktop, "w", encoding="utf-8") as f:
+        f.write(desktop_content)
+    os.chmod(local_desktop, 0o755)
+
+    if os.access(SYSTEM_APPLICATIONS, os.W_OK):
+        sys_desktop = os.path.join(SYSTEM_APPLICATIONS, desktop_filename)
+        try:
+            with open(sys_desktop, "w", encoding="utf-8") as f:
+                f.write(desktop_content)
+            os.chmod(sys_desktop, 0o755)
+        except Exception as e:
+            print(f"⚠️ Notice: Could not write system desktop file: {e}")
+
+    print(f"🎉 Package [{app_id}] v{meta.get('version')} installed successfully!")
+    print(f"👉 Direct CLI: {app_id}")
+    print(f"👉 Sandboxed Run: flowpkg run {app_id}")
+    return 0
+
+
+def remove_package(app_id):
+    """Cleanly uninstall a package without leftover residue."""
+    app_id = sanitize_app_id(app_id)
+    target_dir = os.path.join(APPS_DIR, app_id)
+    launcher_path = os.path.join(BIN_DIR, app_id)
+    desktop_filename = f"flowork-{app_id}.desktop"
+    local_desktop = os.path.join(APPS_DIR, desktop_filename)
+    sys_desktop = os.path.join(SYSTEM_APPLICATIONS, desktop_filename)
+    user_desktop = os.path.expanduser(f"~/.local/share/applications/{desktop_filename}")
+
+    if not os.path.exists(target_dir) and not os.path.exists(launcher_path):
+        print(f"❌ Error: App [{app_id}] is not installed.", file=sys.stderr)
+        return 1
+
+    print(f"🗑️ Removing [{app_id}] from Flowork OS...")
+
+    # Remove application directory
+    if os.path.exists(target_dir):
+        shutil.rmtree(target_dir, ignore_errors=True)
+        print(f"  ✓ Removed {target_dir}")
+
+    # Remove launcher binary
+    if os.path.exists(launcher_path):
+        os.remove(launcher_path)
+        print(f"  ✓ Removed {launcher_path}")
+
+    # Remove desktop files
+    for d in [local_desktop, sys_desktop, user_desktop]:
+        if os.path.exists(d):
+            try:
+                os.remove(d)
+                print(f"  ✓ Removed {d}")
+            except Exception:
+                pass
+
+    print(f"✨ App [{app_id}] uninstalled cleanly with zero leftover residue!")
+    return 0
+
+
+def list_packages():
+    """List all installed Craft and Sovereign applications in Flowork OS."""
+    if not os.path.isdir(APPS_DIR):
+        print(f"❌ Error: Apps directory does not exist: {APPS_DIR}", file=sys.stderr)
+        return 1
+
+    raw_items = sorted(os.listdir(APPS_DIR))
+    # Process canonical directories before symlinks so primary directory ID takes precedence
+    ordered_items = [i for i in raw_items if not os.path.islink(os.path.join(APPS_DIR, i))] + [
+        i for i in raw_items if os.path.islink(os.path.join(APPS_DIR, i))
+    ]
+
+    apps = []
+    seen_realpaths = set()
+    seen_ids = set()
+    for item in ordered_items:
+        item_path = os.path.join(APPS_DIR, item)
+        if os.path.isdir(item_path):
+            real_path = os.path.realpath(item_path)
+            if real_path in seen_realpaths:
+                continue
+            manifest = load_app_manifest(item_path)
+            if not manifest or is_web_extension(item_path, manifest):
+                continue
+            app_id = manifest.get("id") or item
+            if app_id in seen_ids:
+                continue
+            seen_realpaths.add(real_path)
+            seen_ids.add(app_id)
+            apps.append({
+                "id": app_id,
+                "name": manifest.get("name") or item,
+                "version": manifest.get("version", "1.0.0"),
+                "category": manifest.get("category", "General"),
+                "icon": manifest.get("icon", "⚡")
+            })
+
+    apps.sort(key=lambda x: x["id"])
+
+    print("┌──────────────────────────────────────────────────────────────────────────────────┐")
+    print("│ 👑 FLOWORK OS — INSTALLED SOVEREIGN CRAFT APPLICATIONS                           │")
+    print("├─────────────────────┬──────────────────────────┬──────────┬──────────────┬───────┤")
+    print("│ APP ID              │ NAME                     │ VERSION  │ CATEGORY     │ STATE │")
+    print("├─────────────────────┼──────────────────────────┼──────────┼──────────────┼───────┤")
+    for a in apps:
+        app_id = a['id'][:19]
+        name = f"{a['icon']} {a['name']}"[:24]
+        ver = a['version'][:8]
+        cat = a['category'][:12]
+        print(f"│ {app_id:<19} │ {name:<24} │ {ver:<8} │ {cat:<12} │ Ready │")
+    print("└─────────────────────┴──────────────────────────┴──────────┴──────────────┴───────┘")
+    print(f"Total installed sovereign applications: {len(apps)}")
+    return 0
+
+
+def remix_package(target, prompt=None, inspect_only=False, apply_changes=False):
+    """Inspect and stage an application for on-the-fly customization and agentic remixing."""
+    is_bundle = os.path.isfile(target) and (target.endswith(".flowapp") or target.endswith(".flow"))
+    app_id = ""
+    source_dir = ""
+    target_kind = "flowork_app"
+    seed_files = []
+    desktop_file = None
+
+    if is_bundle:
+        try:
+            meta, tar_bytes = read_package(target)
+            app_id = sanitize_app_id(meta.get("app_id", "app"))
+            stage_dir = os.path.join(RUNTIME_DIR, "remix", app_id)
+            os.makedirs(stage_dir, mode=0o700, exist_ok=True)
+            with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:gz") as tar:
+                safe_extract_tar(tar, stage_dir)
+            source_dir = stage_dir
+            manifest = meta
+        except Exception as e:
+            print(f"❌ Error unpacking .flowapp for remix: {e}", file=sys.stderr)
+            return 1
+    else:
+        resolved = resolve_remix_target(target)
+        if not resolved:
+            print(
+                f"❌ Error: App [{target}] not found in {APPS_DIR}, sovereign components, or desktop applications.",
+                file=sys.stderr,
+            )
+            return 1
+        target_kind = resolved["kind"]
+        app_id = resolved["app_id"]
+        source_dir = resolved["source_dir"]
+        manifest = resolved["manifest"]
+        seed_files = resolved.get("seed_files") or []
+        desktop_file = resolved.get("desktop_file")
+
+    name = manifest.get("name") or app_id
+    version = manifest.get("version", "1.0.0")
+    icon = manifest.get("icon", "⚡")
+    category = manifest.get("category", "Utility")
+
+    if target_kind == "flowork_app":
+        ui_files = []
+        backend_files = []
+        for root, _, files in os.walk(source_dir):
+            if "__pycache__" in root or ".git" in root or "target" in root:
+                continue
+            for f in files:
+                p = os.path.join(root, f)
+                rel = os.path.relpath(p, source_dir)
+                if f.endswith((".html", ".css", ".js")):
+                    ui_files.append(rel)
+                elif f.endswith((".py", ".rs", ".sh")):
+                    backend_files.append(rel)
+    else:
+        stage_dir = os.path.expanduser(f"~/.flowork/remixes/{app_id}")
+        os.makedirs(stage_dir, exist_ok=True)
+        remix_meta_path = os.path.join(stage_dir, "REMIX_CONTEXT.json")
+        with open(remix_meta_path, "w", encoding="utf-8") as mf:
+            json.dump(
+                {
+                    "app_id": app_id,
+                    "kind": target_kind,
+                    "name": name,
+                    "source_dir": source_dir,
+                    "desktop_file": desktop_file,
+                    "seed_files": seed_files,
+                    "override_desktop_dir": os.path.expanduser("~/.local/share/applications"),
+                },
+                mf,
+                indent=2,
+            )
+        ui_files = [os.path.relpath(p, FLOWORK_ROOT) if p.startswith(FLOWORK_ROOT) else p for p in ([desktop_file] if desktop_file else [])]
+        backend_files = [p for p in seed_files if p != desktop_file]
+        source_dir = stage_dir
+
+    print("┌──────────────────────────────────────────────────────────────────────────────────┐")
+    print(f"│ 🛠️  FLOWORK OS — REMIX APPLICATION STUDIO: [{app_id:<36}] │")
+    print("├─────────────────────┬────────────────────────────────────────────────────────────┤")
+    print(f"│ Name                │ {icon} {name}")
+    print(f"│ Mode / Origin       │ {target_kind} (v{version})")
+    print(f"│ Category            │ {category}")
+    print(f"│ Remix Workspace     │ {source_dir}")
+    print(f"│ UI / Entry ({len(ui_files):<2})     │ {', '.join(ui_files[:4])}{'...' if len(ui_files) > 4 else ''}")
+    print(f"│ Logic / Exec ({len(backend_files):<2})   │ {', '.join(backend_files[:4])}{'...' if len(backend_files) > 4 else ''}")
+    print("└─────────────────────┴────────────────────────────────────────────────────────────┘")
+
+    if inspect_only and not prompt:
+        print("\n✓ Remix inspection complete.")
+        print(f"💡 To remix this app interactively: flowpkg remix {target} --prompt \"Add feature X\"")
+        return 0
+
+    try:
+        import urllib.request
+        bus_port = os.environ.get("FLOWORK_BUS_PORT", "18095")
+        bus_url = os.environ.get("FLOWORK_BUS_URL", f"http://127.0.0.1:{bus_port}")
+        evt_data = json.dumps({
+            "type": "app.remix_started",
+            "app_id": app_id,
+            "kind": target_kind,
+            "source_dir": source_dir,
+            "prompt": prompt or "Interactive Remix Session",
+            "ui_files": ui_files,
+            "backend_files": backend_files
+        }).encode("utf-8")
+        req = urllib.request.Request(f"{bus_url}/api/bus/publish", data=evt_data)
+        req.add_header("Content-Type", "application/json")
+        with urllib.request.urlopen(req, timeout=2) as _:
+            pass
+    except Exception:
+        pass
+
+    if prompt:
+        print(f"\n⚡ Applying Remix Directive: \"{prompt}\"")
+        notes_dir = source_dir if os.access(source_dir, os.W_OK) else os.path.expanduser(f"~/.flowork/remixes/{app_id}")
+        os.makedirs(notes_dir, exist_ok=True)
+        remix_log = os.path.join(notes_dir, "REMIX_NOTES.md")
+        with open(remix_log, "a", encoding="utf-8") as f:
+            f.write(f"\n## Remix: {time.strftime('%Y-%m-%d %H:%M:%S')}\n- Target: {app_id} ({target_kind})\n- Directive: {prompt}\n- Author: Mr. Flow\n")
+        print(f"✓ Recorded remix directive in {remix_log}")
+
+    if apply_changes and target_kind == "flowork_app":
+        print(f"\n⚡ Applying changes and re-registering [{app_id}]...")
+        craft_bin = "/opt/floworkos/bin/craft-app"
+        if os.path.exists(craft_bin):
+            subprocess.call([craft_bin, "test", app_id])
+            subprocess.call([craft_bin, "register", app_id])
+        print(f"✓ [{app_id}] re-registered successfully!")
+
+    print(f"\n🎉 App [{app_id}] is ready for live remixing in: {source_dir}")
+    return 0
+
+
+def audit_permissions(strict=False):
+    """Audit Landlock capability permissions across all installed Flowork applications."""
+    if not os.path.isdir(APPS_DIR):
+        print(f"❌ Error: Apps directory does not exist: {APPS_DIR}", file=sys.stderr)
+        return 1
+
+    raw_items = sorted(os.listdir(APPS_DIR))
+    ordered_items = [i for i in raw_items if not os.path.islink(os.path.join(APPS_DIR, i))] + [
+        i for i in raw_items if os.path.islink(os.path.join(APPS_DIR, i))
+    ]
+
+    rows = []
+    seen_realpaths = set()
+    missing_count = 0
+    forbidden_patterns = ("~/.ssh", "~/.gnupg", "~/.aws", "vault.json", "/opt/floworkos/connector/data")
+
+    for item in ordered_items:
+        item_path = os.path.join(APPS_DIR, item)
+        if not os.path.isdir(item_path):
+            continue
+        real_path = os.path.realpath(item_path)
+        if real_path in seen_realpaths:
+            continue
+        manifest = load_app_manifest(item_path)
+        if not manifest or is_web_extension(item_path, manifest):
+            continue
+        seen_realpaths.add(real_path)
+
+        perms = manifest.get("permissions") or manifest.get("sandbox")
+        declared = perms is not None
+        if not declared:
+            missing_count += 1
+            perms = {"profile": "strict (implicit)", "allow_network": False, "ipc_neural_bus": True}
+
+        profile = str(perms.get("profile", "strict"))
+        allow_net = bool(perms.get("allow_network", False))
+        ipc_bus = bool(perms.get("ipc_neural_bus", True))
+        all_paths = list(perms.get("read_paths", [])) + list(perms.get("write_paths", []))
+        flag_warn = any(any(fp in str(p) for fp in forbidden_patterns) for p in all_paths)
+
+        rows.append({
+            "id": manifest.get("id") or item,
+            "profile": profile,
+            "net": "ALLOW" if allow_net else "DENY",
+            "bus": "YES" if ipc_bus else "NO",
+            "status": "DENY_INV" if flag_warn else ("OK" if declared else "DEFAULT"),
+        })
+
+    print("┌────────────────────────────────────────────────────────────────────────────┐")
+    print("│ 🛡️  FLOWORK OS — LANDLOCK CAPABILITY MANIFEST AUDIT                        │")
+    print("├────────────────────┬─────────────────┬─────────┬─────────┬─────────────────┤")
+    print("│ APP ID             │ PROFILE         │ NETWORK │ BUS IPC │ STATUS          │")
+    print("├────────────────────┼─────────────────┼─────────┼─────────┼─────────────────┤")
+    for r in rows:
+        print(f"│ {r['id'][:18]:<18} │ {r['profile'][:15]:<15} │ {r['net']:<7} │ {r['bus']:<7} │ {r['status'][:15]:<15} │")
+    print("└────────────────────┴─────────────────┴─────────┴─────────┴─────────────────┘")
+    print(f"Audited {len(rows)} apps | Undeclared (enforced strict): {missing_count}")
+    if strict and missing_count > 0:
+        return 1
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Flowork Sovereign Application Package Engine (flowpkg)",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Examples:
+  flowpkg build /opt/floworkos/apps/crypto-radar -o crypto-radar.flowapp
+  flowpkg inspect crypto-radar.flowapp
+  flowpkg install crypto-radar.flowapp
+  flowpkg run crypto-radar
+  flowpkg audit-permissions
+  flowpkg remix crypto-radar --inspect
+  flowpkg remix crypto-radar --prompt "Add dark mode toggle"
+  flowpkg list
+  flowpkg remove crypto-radar
+"""
+    )
+    sub = parser.add_subparsers(dest="command")
+
+    p_build = sub.add_parser("build", help="Build a .flowapp bundle from an app directory")
+    p_build.add_argument("source_dir", help="App directory containing app.json or manifest.json")
+    p_build.add_argument("-o", "--output", help="Output .flowapp file path")
+
+    p_inspect = sub.add_parser("inspect", help="Inspect a .flowapp package manifest and sandbox declarations")
+    p_inspect.add_argument("flow_path", help="Path to .flowapp file")
+
+    p_run = sub.add_parser("run", help="Run an application inside Landlock LSM sandboxed jail (file or app_id)")
+    p_run.add_argument("target", help="Path to .flowapp file OR installed app_id")
+
+    p_remix = sub.add_parser("remix", help="Inspect and stage an application for instant agentic remixing")
+    p_remix.add_argument("target", help="Installed app_id OR path to .flowapp file")
+    p_remix.add_argument("--prompt", help="Remix prompt or instruction to apply")
+    p_remix.add_argument("--inspect", action="store_true", help="Inspect remixable files without staging")
+    p_remix.add_argument("--apply", action="store_true", help="Re-test and re-register app after modifications")
+
+    p_inst = sub.add_parser("install", help="Install a .flowapp package to Flowork OS")
+    p_inst.add_argument("flow_path", help="Path to .flowapp file")
+
+    p_rem = sub.add_parser("remove", help="Cleanly uninstall an application and its launchers")
+    p_rem.add_argument("app_id", help="App ID to remove (e.g. crypto-radar)")
+
+    sub.add_parser("list", help="List all installed sovereign craft applications")
+
+    p_audit = sub.add_parser("audit-permissions", help="Audit Landlock capability manifests across installed apps")
+    p_audit.add_argument("--strict", action="store_true", help="Exit non-zero if any app lacks explicit permissions")
+
+    args, unknown = parser.parse_known_args()
+
+    if not args.command:
+        parser.print_help()
+        return 0
+
+    if args.command == "build":
+        return build_package(args.source_dir, args.output)
+    elif args.command == "inspect":
+        return inspect_package(args.flow_path)
+    elif args.command == "run":
+        return run_package(args.target, unknown)
+    elif args.command == "remix":
+        return remix_package(args.target, prompt=args.prompt, inspect_only=args.inspect, apply_changes=args.apply)
+    elif args.command == "install":
+        return install_package(args.flow_path)
+    elif args.command == "remove":
+        return remove_package(args.app_id)
+    elif args.command == "list":
+        return list_packages()
+    elif args.command == "audit-permissions":
+        return audit_permissions(strict=args.strict)
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

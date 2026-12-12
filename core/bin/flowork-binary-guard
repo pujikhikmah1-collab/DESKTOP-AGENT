@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""
+Flowork Sovereign OS — Sovereign Binary & Anti-Tamper Guard
+Validates cryptographic integrity of core binaries, scans for attached debuggers (ptrace),
+and detects unauthorized memory-dumping / disassembler toolchains.
+"""
+
+import sys
+import os
+import re
+import hashlib
+import subprocess
+import time
+
+LEDGER_PATH = "/opt/floworkos/system/binary_integrity.sha256"
+ALERT_LOG = "/opt/floworkos/data/security_alerts.log"
+UNAUTHORIZED_TOOLS = {
+    "gdb", "lldb", "strace", "ltrace", "frida-server", "frida",
+    "ida64", "ida", "ghidra", "cutter", "radare2", "r2", "edb-debugger"
+}
+
+def log_alert(event_type: str, message: str):
+    os.makedirs(os.path.dirname(ALERT_LOG), exist_ok=True)
+    ts = time.strftime("%Y-%m-%d %H:%M:%S")
+    entry = f"[{ts}] [FLOWORK-SECURITY-ALERT] [{event_type}] {message}\n"
+    sys.stderr.write(entry)
+    try:
+        with open(ALERT_LOG, "a", encoding="utf-8") as f:
+            f.write(entry)
+    except Exception:
+        pass
+
+def verify_checksums() -> bool:
+    if not os.path.exists(LEDGER_PATH):
+        log_alert("LEDGER_MISSING", f"Integrity ledger not found at {LEDGER_PATH}")
+        return False
+    
+    all_valid = True
+    with open(LEDGER_PATH, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split(None, 1)
+            if len(parts) != 2:
+                continue
+            expected_hash, file_path = parts[0], parts[1].strip()
+            
+            if not os.path.exists(file_path):
+                log_alert("FILE_MISSING", f"Critical binary missing: {file_path}")
+                all_valid = False
+                continue
+            
+            h = hashlib.sha256()
+            try:
+                with open(file_path, "rb") as bf:
+                    while chunk := bf.read(65536):
+                        h.update(chunk)
+                current_hash = h.hexdigest()
+                if current_hash != expected_hash:
+                    log_alert("TAMPER_DETECTED", f"SHA-256 mismatch for {file_path}! Expected {expected_hash}, got {current_hash}")
+                    all_valid = False
+            except Exception as e:
+                log_alert("READ_ERROR", f"Failed reading {file_path}: {e}")
+                all_valid = False
+                
+    return all_valid
+
+def check_attached_tracers() -> bool:
+    """Scans all running processes to detect if core daemons are being traced via ptrace."""
+    safe = True
+    core_names = {"mrflow", "flowork-connector", "flowork-sysd"}
+    try:
+        for pid_str in os.listdir("/proc"):
+            if not pid_str.isdigit():
+                continue
+            pid = int(pid_str)
+            status_path = f"/proc/{pid}/status"
+            comm_path = f"/proc/{pid}/comm"
+            
+            if not os.path.exists(comm_path):
+                continue
+                
+            try:
+                with open(comm_path, "r") as cf:
+                    comm = cf.read().strip()
+                if comm in core_names:
+                    with open(status_path, "r") as sf:
+                        status_content = sf.read()
+                    tracer_match = re.search(r"^TracerPid:\s+(\d+)", status_content, re.MULTILINE)
+                    if tracer_match:
+                        tracer_pid = int(tracer_match.group(1))
+                        if tracer_pid != 0:
+                            log_alert("PTRACE_ATTACHED", f"Daemon '{comm}' (PID {pid}) is being traced by PID {tracer_pid}!")
+                            safe = False
+                            # Attempt defensive quarantine via cgroup-guardian or kill tracer
+                            try:
+                                subprocess.run(["kill", "-9", str(tracer_pid)], check=False)
+                            except Exception:
+                                pass
+            except (IOError, PermissionError):
+                continue
+    except Exception as e:
+        log_alert("PROC_SCAN_ERROR", str(e))
+        
+    return safe
+
+def check_unauthorized_tools() -> bool:
+    """Scans process table for prohibited reverse-engineering tools."""
+    clean = True
+    try:
+        for pid_str in os.listdir("/proc"):
+            if not pid_str.isdigit():
+                continue
+            pid = int(pid_str)
+            comm_path = f"/proc/{pid}/comm"
+            if not os.path.exists(comm_path):
+                continue
+            try:
+                with open(comm_path, "r") as cf:
+                    comm = cf.read().strip().lower()
+                if comm in UNAUTHORIZED_TOOLS:
+                    log_alert("UNAUTHORIZED_TOOL", f"Detected prohibited reverse-engineering tool '{comm}' (PID {pid})")
+                    clean = False
+            except (IOError, PermissionError):
+                continue
+    except Exception as e:
+        pass
+    return clean
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--cron":
+        # Silent mode for background daemon / cron
+        v_ok = verify_checksums()
+        t_ok = check_attached_tracers()
+        u_ok = check_unauthorized_tools()
+        if not (v_ok and t_ok and u_ok):
+            sys.exit(1)
+        sys.exit(0)
+
+    print("=================================================================")
+    print("  🛡️ FLOWORK SOVEREIGN OS — CORE BINARY & ANTI-TAMPER GUARD")
+    print("=================================================================")
+    
+    print("\n[1/3] Verifying Cryptographic Ledger...")
+    if verify_checksums():
+        print("  ✓ All registered core binaries match immutable SHA-256 signatures.")
+    else:
+        print("  ✗ CRITICAL: Binary integrity failure or tampering detected!")
+        sys.exit(1)
+
+    print("\n[2/3] Inspecting Kernel PTRACE Status & Active Tracers...")
+    if check_attached_tracers():
+        print("  ✓ Zero unauthorized tracers attached to sovereign daemons.")
+    else:
+        print("  ✗ WARNING: Active ptrace tracer detected and isolated!")
+        sys.exit(2)
+
+    print("\n[3/3] Scanning Memory for Disassemblers & Debugger Toolchains...")
+    if check_unauthorized_tools():
+        print("  ✓ Environment clean. No prohibited reverse-engineering tools found.")
+    else:
+        print("  ! Notice: Reverse-engineering software detected in process list.")
+
+    print("\n=================================================================")
+    print("  🔒 STATUS: SYSTEM INTEGRITY VERIFIED (PASS)")
+    print("=================================================================")
+    sys.exit(0)
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,150 @@
+# =============================================================================
+# 👑 FLOWORK OS — SOVEREIGN ZERO-LEAK GLOBAL GIT EXCLUSION MATRIX
+# Enforces permanent zero-leak invariant for all user repositories on this system.
+# =============================================================================
+
+# AI Epistemic Memory & Prompts Dev Scratch
+.fl_brain/
+**/.fl_brain/
+.gemini/
+**/.gemini/
+*antigravity*
+*Antigravity*
+
+# Databases, Sessions & SQLite Vaults
+*.db
+*.db-*
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite*
+episodic_memory.db*
+memorilla.db*
+connector_last_req.json*
+
+# Authentication, API Keys, Tokens & Certificates
+*token*
+*vault.json*
+*.key
+*.pem
+*.pfx
+id_rsa*
+id_ed25519*
+.env
+.env.*
+!.env.example
+
+# Shell & Command History
+.bash_history
+.zsh_history
+.python_history
+.node_repl_history
+
+# Source Vault & Developer Private Archives (Zero-Leak)
+.src_vault/
+**/.src_vault/
+
+# System & Application Scratch / Caches
+.cache/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.ruff_cache/
+node_modules/
+target/
+*.tmp
+*.bak
+*.orig
+*~
+*.log
+
+# Databases & Chat History (Auto-generated at runtime)
+*.db
+*.db-*
+*.db-shm
+*.db-wal
+*.sqlite*
+.fl_brain/
+**/.fl_brain/
+history/chats/*
+!history/chats/.gitignore
+!history/chats/.gitkeep
+history/*.db*
+history/*.sqlite*
+
+# Personal User Directories
+/Downloads/
+/downloads/
+/Documents/
+/documents/
+/Music/
+/music/
+/Pictures/
+/pictures/
+/Videos/
+/videos/
+/screenshots/
+/Screenshots/
+
+# Personal User Profile & Identity Data
+user_profile.json
+config/user_profile.json
+**/user_profile.json
+**/chrome-profile-widget.json
+
+# Unified Core Node Runtimes, Venvs & AI Models (Baked into ISO, excluded from Git)
+runtime/
+core/runtime/
+models/
+**/models/
+*.incomplete
+*.safetensors
+engine/personaplex/models/
+core/engine/personaplex/models/
+
+# Bundled Telegram Desktop runtime binaries are installed separately.
+apps/Telegram/
+apps/telegram/
+apps/visual-studio-code/
+apps/Visual Code/
+apps/visualstudio/
+apps/vscode/
+apps/code/
+apps/flowcode/
+apps/Visual Studio Code/
+apps/VisualStudioCode/
+apps/VSCode/
+apps/VSCode-linux-x64/
+apps/flowcode.desktop
+system/bin/code
+system/bin/flowcode
+system/bin/telegram
+system/bin/bun
+share/golden/Desktop/code.desktop
+system/applications/code.desktop
+system/applications/com.microsoft.VSCode.desktop
+system/applications/flowcode.desktop
+system/applications/telegram.desktop
+
+# 9Router is installed externally; do not track its generated global CLI shim.
+apps/9router/bin/9router
+/connector/data/
+/connector/auth/
+/connector/credentials/
+/connector/secrets/
+apps/9router/data/
+apps/9router/auth/
+apps/9router/credentials/
+apps/9router/secrets/
+apps/9router/sessions/
+apps/9router/**/credentials*
+apps/9router/**/*secret*
+apps/9router/**/*token*
+**/.config/9router/
+**/.9router/
+*.secret
+*.credentials
+
+# Large Binaries exceeding GitHub 95MB limit

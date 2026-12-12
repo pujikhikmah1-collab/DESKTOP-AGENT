@@ -1,0 +1,15 @@
+[Unit]
+Description=Flowork OS Monitor Bottom Line Audio Spectrum UI
+After=default.target flowork-audio-spectrum.service
+Wants=flowork-audio-spectrum.service
+
+[Service]
+Type=simple
+ExecStart=/opt/floworkos/bin/flowork-bottom-spectrum
+Restart=always
+RestartSec=2
+Environment=DISPLAY=:0
+Environment=XDG_RUNTIME_DIR=%t
+
+[Install]
+WantedBy=default.target

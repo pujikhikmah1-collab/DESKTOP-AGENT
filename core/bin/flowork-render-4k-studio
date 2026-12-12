@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Pick images and music, then launch the existing Flowork 4K renderer."""
+
+from datetime import datetime
+from pathlib import Path
+import subprocess
+import sys
+
+ZENITY = "/usr/bin/zenity"
+ALACRITTY = "/usr/bin/alacritty"
+RENDERER = "/opt/floworkos/bin/flowork-render-4k"
+SEPARATOR = "\x1f"
+
+
+def dialog(kind: str, *options: str) -> subprocess.CompletedProcess[str]:
+    title = next(
+        (option for option in options if option.startswith("--title=")),
+        "--title=Flowork 4K Video Studio",
+    )
+    remaining = [option for option in options if not option.startswith("--title=")]
+    return subprocess.run(
+        [ZENITY, f"--{kind}", title, *remaining],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def choose_file(title: str, *options: str) -> str | None:
+    result = dialog("file-selection", f"--title={title}", *options)
+    if result.returncode == 1:
+        return None
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip() or f"File picker exited with {result.returncode}")
+    return result.stdout.rstrip("\n")
+
+
+def show_error(message: str) -> None:
+    result = dialog("error", f"--text={message}", "--width=520")
+    if result.returncode:
+        print(message, file=sys.stderr)
+
+
+def main() -> int:
+    intro = dialog(
+        "info",
+        "--text=Choose one or more images and a music track. The existing Node 07 renderer will create a 4K UHD video with its default motion, audio visualizer, and mastering.",
+        "--width=520",
+    )
+    if intro.returncode:
+        return 0 if intro.returncode == 1 else 1
+
+    images_result = choose_file(
+        "Select images (you can select multiple)",
+        "--multiple",
+        f"--separator={SEPARATOR}",
+        "--file-filter=Images | *.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff",
+        "--file-filter=All files | *",
+    )
+    if images_result is None:
+        return 0
+    images = [path for path in images_result.split(SEPARATOR) if path]
+    if not images:
+        show_error("Select at least one image to continue.")
+        return 1
+
+    audio = choose_file(
+        "Select music or audio",
+        "--file-filter=Audio | *.mp3 *.wav *.flac *.ogg *.m4a *.aac *.opus",
+        "--file-filter=All files | *",
+    )
+    if audio is None:
+        return 0
+
+    output_dir = Path.home() / "Videos" / "Flowork 4K"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    default_output = output_dir / f"Flowork_4K_{datetime.now():%Y%m%d_%H%M%S}.mp4"
+    output = choose_file(
+        "Choose the 4K MP4 output location",
+        "--save",
+        "--confirm-overwrite",
+        f"--filename={default_output}",
+        "--file-filter=MP4 video | *.mp4",
+    )
+    if output is None:
+        return 0
+    if Path(output).suffix.lower() != ".mp4":
+        output = f"{output}.mp4"
+        if Path(output).exists():
+            confirm = dialog(
+                "question",
+                f"--text=The output file already exists. Replace it?\n{output}",
+                "--ok-label=Replace",
+                "--cancel-label=Cancel",
+            )
+            if confirm.returncode != 0:
+                return 0 if confirm.returncode == 1 else 1
+
+    command = [
+        ALACRITTY,
+        "--title",
+        "Flowork 4K Video Render",
+        "--hold",
+        "-e",
+        RENDERER,
+        "--audio",
+        audio,
+        "--output",
+        output,
+        "--motion",
+        "ken_burns",
+        "--fit",
+        "smart_blur",
+        "--visualizer",
+        "neon_wave",
+        "--mastering",
+        "youtube_lufs",
+        "--encoder",
+        "auto",
+    ]
+    for image in images:
+        command.extend(["--image", image])
+
+    try:
+        subprocess.Popen(command, start_new_session=True)
+    except OSError as error:
+        show_error(f"Unable to launch the 4K renderer terminal: {error}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (OSError, RuntimeError) as error:
+        show_error(str(error))
+        raise SystemExit(1)

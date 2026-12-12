@@ -1,0 +1,17 @@
+{
+  "id": "flowork-network",
+  "name": "Flowork Network",
+  "description": "Glass-style NetworkManager connection manager",
+  "icon": "network-wired",
+  "category": "Settings",
+  "version": "0.1.0",
+  "runtime": "python3-pyqt6",
+  "dependencies": [
+    "python3-pyqt6",
+    "network-manager"
+  ],
+  "entry": {
+    "runner": "/opt/floworkos/apps/flowork-network/bin/flowork-network",
+    "gui": "bin/app.py"
+  }
+}

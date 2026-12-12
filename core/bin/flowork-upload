@@ -1,0 +1,744 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# 👑 FLOWORK OS — SOVEREIGN TARGETED REPOSITORY UPLOADER & DELTA OTA SYNCHRONIZER
+# Target: https://github.com/flowork-os/AI-Operating-System-AI-OS-.git
+# ==============================================================================
+# FITUR UTAMA & JAMINAN ARSITEKTUR:
+# 1. TARGETED DELTA SYNC: Hanya memindai dan menyalin berkas yang benar-benar
+#    berubah/baru diedit. Tidak menyalin ulang payload runtime besar (on-demand).
+# 2. VAKSIN ANTI-HASH MISMATCH: Otomatis menjalankan flowork-manifest-gen,
+#    memvalidasi integritas 100% SHA-256 (0 mismatches), memperbarui manifest.json.gz,
+#    dan meng-commit bersamaan dengan kode dalam 1 commit atomik.
+# 3. ZERO-LEAK SECURITY SHIELD: Menolak dan membersihkan token, vault.json,
+#    flowork.dev, SSH keys, cookies, browser user_data, dan chat logs.
+# 4. UNIVERSAL CLI SUPPORT:
+#    - `./upload-flowork-os.sh "pesan komit"`
+#    - `./upload-flowork-os.sh /path/ke/file_baru "pesan komit"`
+#    - `./upload-flowork-os.sh --dry-run`
+# ==============================================================================
+set -euo pipefail
+
+# ANSI HUD Colors
+BOLD="\033[1m"
+GREEN="\033[38;2;0;255;102m"
+CYAN="\033[38;2;0;242;254m"
+AMBER="\033[38;2;255;184;0m"
+RED="\033[38;2;255;51;102m"
+MUTED="\033[38;2;100;116;139m"
+RESET="\033[0m"
+
+echo -e "${BOLD}${CYAN}================================================================${RESET}"
+echo -e "${BOLD}${GREEN}  👑 FLOWORK OS — TARGETED OTA UPLOADER & HASH-GUARD ENGINE     ${RESET}"
+echo -e "${BOLD}${CYAN}================================================================${RESET}"
+
+# Paths resolution
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_URL="https://github.com/flowork-os/AI-Operating-System-AI-OS-.git"
+REPO_API="https://api.github.com/repos/flowork-os/AI-Operating-System-AI-OS-"
+FLOWORK_ROOT="/opt/floworkos"
+
+if [ -f "${SCRIPT_DIR}/token" ]; then
+    TOKEN_PATH="${SCRIPT_DIR}/token"
+elif [ -f "${HOME}/Downloads/token" ]; then
+    TOKEN_PATH="${HOME}/Downloads/token"
+else
+    TOKEN_PATH="/home/awenkaudico/Downloads/token"
+fi
+
+if [ -n "${FLOWORK_REPO_DIR:-}" ] && [ -d "${FLOWORK_REPO_DIR}/.git" ]; then
+    STAGE_DIR="${FLOWORK_REPO_DIR}"
+elif [ -d "${HOME}/flowork-os-repo/.git" ]; then
+    STAGE_DIR="${HOME}/flowork-os-repo"
+else
+    STAGE_DIR="/opt/flowork-os-repo"
+fi
+
+# Options & arguments parsing
+CUSTOM_MSG=""
+DRY_RUN=0
+PREPARE_ONLY=0
+REWRITE_ROOT_TAG=""
+EXPLICIT_FILES=()
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dry-run)
+            DRY_RUN=1; shift ;;
+        --prepare-only)
+            PREPARE_ONLY=1; shift ;;
+        -m|--message)
+            CUSTOM_MSG="${2:-}"; shift 2 ;;
+        --rewrite-root-tag)
+            REWRITE_ROOT_TAG="${2:-}"; shift 2 ;;
+        -h|--help)
+            echo "Usage: $(basename "$0") [options] [files...] [message]"
+            echo ""
+            echo "Options:"
+            echo "  -m, --message <msg>  Custom commit message"
+            echo "  --dry-run            Audit and verify without committing/pushing"
+            echo "  --prepare-only       Mirror and generate manifest without committing/pushing"
+            echo "  --rewrite-root-tag <tag>  Amend a one-commit root and atomically force-update its matching tag"
+            echo "  -h, --help           Show this help"
+            echo ""
+            echo "Examples:"
+            echo "  $(basename "$0") \"fix: resolve sidebar socket issue\""
+            echo "  $(basename "$0") /opt/floworkos/bin/flowork-newtool \"feat: add new tool\""
+            exit 0
+            ;;
+        *)
+            if [ -f "$1" ] || [ -d "$1" ]; then
+                EXPLICIT_FILES+=("$1"); shift
+            elif [ -z "$CUSTOM_MSG" ]; then
+                CUSTOM_MSG="$1"; shift
+            else
+                shift
+            fi
+            ;;
+    esac
+done
+
+if [ -n "$REWRITE_ROOT_TAG" ] && [[ ! "$REWRITE_ROOT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo -e "${RED}[ERROR] --rewrite-root-tag requires a tag in vX.Y.Z format.${RESET}" >&2
+    exit 1
+fi
+
+# 1. Token Validation & GitHub API Connectivity
+echo -e "\n${BOLD}${CYAN}[1/5] Validating GitHub Authentication & Connectivity...${RESET}"
+if [ ! -f "$TOKEN_PATH" ]; then
+    echo -e "${RED}[ERROR] GitHub Token file not found at: ${TOKEN_PATH}${RESET}" >&2
+    exit 1
+fi
+chmod 600 "$TOKEN_PATH" 2>/dev/null || true
+GH_TOKEN="$(tr -d '\r\n[:space:]' < "$TOKEN_PATH")"
+if [ -z "$GH_TOKEN" ]; then
+    echo -e "${RED}[ERROR] GitHub Token file is empty!${RESET}" >&2
+    exit 1
+fi
+
+HTTP_STATUS=$(printf 'header = "Authorization: Bearer %s"\n' "${GH_TOKEN}" | curl -s --retry 3 -o /dev/null -w "%{http_code}" -K - "${REPO_API}" || echo "000")
+HTTP_STATUS=$(printf 'header = "Authorization: Bearer %s"\n' "${GH_TOKEN}" | curl -s --retry 3 -o /dev/null -w "%{http_code}" -K - "${REPO_API}" || echo "000")
+if [ "$HTTP_STATUS" != "200" ]; then
+    echo -e "${RED}[ERROR] GitHub API returned HTTP ${HTTP_STATUS}. Check your token/permissions.${RESET}" >&2
+    exit 1
+fi
+echo -e "${GREEN}✓ GitHub token authenticated successfully. Target: ${REPO_URL}${RESET}"
+
+if [ ! -d "${STAGE_DIR}/.git" ]; then
+    echo -e "${RED}[ERROR] Staging path is not a Git repository: ${STAGE_DIR}${RESET}" >&2
+    exit 1
+fi
+git -C "${STAGE_DIR}" config core.autocrlf false
+if ! git -C "${STAGE_DIR}" diff --cached --quiet; then
+    echo -e "${RED}[ERROR] The Git index already contains staged changes. Commit or unstage them before using this uploader.${RESET}" >&2
+    exit 1
+fi
+
+# 2. Targeted Synchronization (Only Modified or Explicitly Added Files)
+echo -e "\n${BOLD}${CYAN}[2/5] Scanning & Syncing Targeted Modifications...${RESET}"
+
+# Handle explicit files passed via CLI
+if [ "${#EXPLICIT_FILES[@]}" -gt 0 ]; then
+    for ef in "${EXPLICIT_FILES[@]}"; do
+        abs_ef="$(realpath "$ef")"
+        if [ ! -e "$abs_ef" ]; then
+            echo -e "${AMBER}  [!] Skipping missing file: ${ef}${RESET}"
+            continue
+        fi
+        if [ -d "$abs_ef" ]; then
+            echo -e "${RED}[ERROR] Explicit directory uploads are disabled; add individual files instead: ${abs_ef}${RESET}" >&2
+            exit 1
+        fi
+        # Determine mapping into repo
+        if [[ "$abs_ef" == "${FLOWORK_ROOT}"* ]]; then
+            rel="${abs_ef#"${FLOWORK_ROOT}/"}"
+            dest="${STAGE_DIR}/core/${rel}"
+        elif [[ "$abs_ef" == "/usr/local/bin/"* ]]; then
+            rel="${abs_ef#/usr/local/bin/}"
+            dest="${STAGE_DIR}/system/bin/${rel}"
+        elif [[ "$abs_ef" == "/etc/systemd/system/"* ]]; then
+            rel="${abs_ef#/etc/systemd/system/}"
+            dest="${STAGE_DIR}/system/systemd/${rel}"
+        elif [[ "$abs_ef" == "/etc/skel/"* ]]; then
+            rel="${abs_ef#/etc/skel/}"
+            dest="${STAGE_DIR}/skel/${rel}"
+        elif [[ "$abs_ef" == "${STAGE_DIR}/"* ]]; then
+            dest="$abs_ef"
+        else
+            echo -e "${AMBER}  [!] Unrecognized system path, skipping: ${abs_ef}${RESET}"
+            continue
+        fi
+        if ! PYTHONPATH="/opt/floworkos/bin" python3 -c 'import sys; from flowork_sync_policy import is_excluded_repo_path; sys.exit(1 if is_excluded_repo_path(sys.argv[1]) else 0)' "${dest#"${STAGE_DIR}/"}"; then
+            echo -e "${RED}[ERROR] Refusing to publish excluded or private path: ${dest#"${STAGE_DIR}/"}${RESET}" >&2
+            exit 1
+        fi
+        mkdir -p "$(dirname "$dest")"
+        cp -af "$abs_ef" "$dest"
+        echo -e "${GREEN}  ✓ Synced target: ${abs_ef} -> ${dest#"${STAGE_DIR}/"}${RESET}"
+    done
+fi
+
+# Run two-way .gitignore-driven mirror & SHA-256 Zero-Drift Gate
+STAGE_DIR_ENV="${STAGE_DIR}" DRY_RUN_ENV="${DRY_RUN}" python3 - <<'PYEOF'
+import os, sys, shutil, hashlib, subprocess
+
+stage_dir = os.environ["STAGE_DIR_ENV"]
+dry_run = os.environ.get("DRY_RUN_ENV", "0") == "1"
+flowork_root = "/opt/floworkos"
+policy_path = os.path.join(stage_dir, "core", "bin", "flowork_sync_policy.py")
+if not os.path.isfile(policy_path):
+    policy_path = "/opt/floworkos/bin/flowork_sync_policy.py"
+if not os.path.isfile(policy_path):
+    print("[ERROR] Shared Flowork sync policy is missing; refusing to mirror.")
+    sys.exit(1)
+sys.path.insert(0, os.path.dirname(policy_path))
+from flowork_sync_policy import is_excluded_repo_path, is_safe_symlink_target
+
+full_targets = [
+    ("core", flowork_root),
+    ("system/bin", "/usr/local/bin"),
+    ("skel", "/etc/skel"),
+    ("iso-builder", os.path.join(flowork_root, "iso-builder")),
+]
+
+PROTECTED_PREFIXES = (
+    "core/apps/connector/",
+    "core/bin/flowork-connector",
+    "core/system/manifest.json",
+    "core/system/version.json",
+    "core/runtime/",
+    "core/iso-builder/work/",
+    "core/iso-builder/output/",
+    "iso-builder/work/",
+    "iso-builder/output/",
+    "skel/.config/craft-anything/engines/",
+    "skel/.cache/",
+    "skel/.local/share/Trash/",
+    "core/crates/flowork-core-rs/target/",
+    "core/crates/flowork-native-rs/target/",
+    "core/License.md",
+    "core/assets/cover.png",
+    "core/bin/flowork-audio-init",
+    "core/bin/flowork-nitro-purge-run",
+    "core/system/system_promp/promps/triggers/hardware_audio_pipewire_sovereignty.md",
+    "skel/.config/autostart/flowork-audio-init.desktop",
+    "system/bin/flowork-audio-init",
+    "system/bin/flowork-nitro-purge-run",
+    "skel/.config/photocraft/instance.lock",
+    "skel/.config/photocraft/logs/",
+    "skel/.config/tracedraw/instance.lock",
+)
+
+MAX_FILE_BYTES = 95 * 1024 * 1024  # 95 MB GitHub safety ceiling
+
+def is_protected(rrel):
+    base = rrel.rsplit("/", 1)[-1].lower()
+    if is_excluded_repo_path(rrel):
+        return True
+    if base in {"flowork.dev", ".pid", ".state.json", ".last_alert"} or "roadmap" in base:
+        return True
+    return any(rrel == p.rstrip("/") or rrel.startswith(p) for p in PROTECTED_PREFIXES)
+
+def target_for_repo_path(rrel):
+    if rrel.startswith("core/"):
+        return "/opt/floworkos/" + rrel[len("core/"):]
+    if rrel.startswith("system/bin/"):
+        return "/usr/local/bin/" + rrel[len("system/bin/"):]
+    if rrel.startswith("system/systemd/"):
+        return "/etc/systemd/system/" + rrel[len("system/systemd/"):]
+    if rrel.startswith("system/systemd-user/"):
+        return "/etc/systemd/user/" + rrel[len("system/systemd-user/"):]
+    if rrel.startswith("skel/"):
+        return "/etc/skel/" + rrel[len("skel/"):]
+    if rrel.startswith("iso-builder/"):
+        return "/opt/floworkos/iso-builder/" + rrel[len("iso-builder/"):]
+    return None
+
+def is_safe_mirror_symlink(rrel, link_target):
+    target = target_for_repo_path(rrel)
+    return bool(target and is_safe_symlink_target(target, link_target))
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def git_ignored_set(paths):
+    if not paths:
+        return set()
+    res = set()
+    chunk_size = 5000
+    for i in range(0, len(paths), chunk_size):
+        batch = paths[i:i + chunk_size]
+        p = subprocess.run(
+            ["git", "-C", stage_dir, "check-ignore", "--no-index", "--stdin"],
+            input="\n".join(batch),
+            text=True,
+            capture_output=True,
+        )
+        res.update(p.stdout.splitlines())
+    return res
+
+def collect_pc_entries():
+    entries = {}  # rrel -> (sf, is_link)
+    for rsub, ssub in full_targets:
+        if not os.path.exists(ssub):
+            continue
+        for root, dirs, files in os.walk(ssub):
+            rel_root = os.path.relpath(root, ssub)
+            dirs[:] = [
+                d for d in dirs
+                if d not in {".git", "venv", ".venv", "__pycache__", "node_modules", "target"}
+                and not is_protected(os.path.join(rsub, rel_root, d).replace("\\", "/"))
+            ]
+            for name in files:
+                sf = os.path.join(root, name)
+                is_link = os.path.islink(sf)
+                if not is_link and (not os.path.isfile(sf) or not os.access(sf, os.R_OK)):
+                    continue
+                rel = os.path.relpath(sf, ssub)
+                rrel = os.path.join(rsub, rel).replace("\\", "/")
+                if is_protected(rrel):
+                    continue
+                if is_link and not is_safe_mirror_symlink(rrel, os.readlink(sf)):
+                    continue
+                entries[rrel] = (sf, is_link)
+    # Scoped Flowork-only systemd units
+    sysd_src = "/etc/systemd/system"
+    if os.path.exists(sysd_src):
+        for name in os.listdir(sysd_src):
+            if not name.startswith("flowork"):
+                continue
+            sf = os.path.join(sysd_src, name)
+            is_link = os.path.islink(sf)
+            if is_link or os.path.isfile(sf):
+                rrel = f"system/systemd/{name}"
+                if is_link and not is_safe_mirror_symlink(rrel, os.readlink(sf)):
+                    continue
+                entries[rrel] = (sf, is_link)
+    return entries
+
+def collect_repo_entries():
+    entries = {}  # rrel -> (rf, is_link)
+    for rsub, _ in full_targets:
+        rb = os.path.join(stage_dir, rsub)
+        if not os.path.exists(rb):
+            continue
+        for root, dirs, files in os.walk(rb):
+            rel_root = os.path.relpath(root, rb)
+            dirs[:] = [
+                d for d in dirs
+                if d not in {".git", "venv", ".venv", "__pycache__", "node_modules", "target"}
+                and not is_protected(os.path.join(rsub, rel_root, d).replace("\\", "/"))
+            ]
+            for name in files:
+                rf = os.path.join(root, name)
+                is_link = os.path.islink(rf)
+                if not is_link and not os.path.isfile(rf):
+                    continue
+                rel = os.path.relpath(rf, rb)
+                rrel = os.path.join(rsub, rel).replace("\\", "/")
+                if is_protected(rrel):
+                    continue
+                if is_link and not is_safe_mirror_symlink(rrel, os.readlink(rf)):
+                    continue
+                entries[rrel] = (rf, is_link)
+    sysd_repo = os.path.join(stage_dir, "system", "systemd")
+    if os.path.exists(sysd_repo):
+        for name in os.listdir(sysd_repo):
+            if not name.startswith("flowork"):
+                continue
+            rf = os.path.join(sysd_repo, name)
+            is_link = os.path.islink(rf)
+            if is_link or os.path.isfile(rf):
+                rrel = f"system/systemd/{name}"
+                if is_link and not is_safe_mirror_symlink(rrel, os.readlink(rf)):
+                    continue
+                entries[rrel] = (rf, is_link)
+    return entries
+
+pc_all = collect_pc_entries()
+repo_all = collect_repo_entries()
+ignored = git_ignored_set(sorted(set(pc_all.keys()) | set(repo_all.keys())))
+
+pc_active = {k: v for k, v in pc_all.items() if k not in ignored}
+repo_active = {k: v for k, v in repo_all.items() if k not in ignored}
+
+adds, updates, deletes, oversized = [], [], [], []
+
+for rrel, (sf, is_link) in sorted(pc_active.items()):
+    rf = os.path.join(stage_dir, rrel)
+    if not is_link:
+        try:
+            sz = os.path.getsize(sf)
+            if sz > MAX_FILE_BYTES:
+                oversized.append((sz, rrel))
+        except OSError:
+            continue
+    if rrel not in repo_active:
+        adds.append((rrel, sf, rf, is_link))
+    else:
+        rf_cur, r_is_link = repo_active[rrel]
+        if is_link != r_is_link:
+            updates.append((rrel, sf, rf, is_link))
+        elif is_link:
+            if os.readlink(sf) != os.readlink(rf_cur):
+                updates.append((rrel, sf, rf, is_link))
+        else:
+            try:
+                if sha256_file(sf) != sha256_file(rf_cur) or (os.stat(sf).st_mode & 0o100) != (os.stat(rf_cur).st_mode & 0o100):
+                    updates.append((rrel, sf, rf, is_link))
+            except OSError:
+                updates.append((rrel, sf, rf, is_link))
+
+for rrel, (rf, _) in sorted(repo_active.items()):
+    if rrel not in pc_active:
+        deletes.append((rrel, rf))
+
+if oversized:
+    print("  [ERROR] Files exceeding 95 MB GitHub safety limit detected (add to .gitignore):")
+    for sz, rrel in oversized[:20]:
+        print(f"    - {sz/1024/1024:.2f} MB  {rrel}")
+    sys.exit(1)
+
+print(f"  → Mirror plan: +{len(adds)} add, ~{len(updates)} update, -{len(deletes)} delete (ignored: {len(ignored)})")
+if dry_run:
+    for tag, items in [("ADD", adds), ("UPDATE", updates), ("DELETE", deletes)]:
+        for item in items[:15]:
+            print(f"    [{tag}] {item[0]}")
+        if len(items) > 15:
+            print(f"    [{tag}] ... and {len(items) - 15} more")
+    sys.exit(0)
+
+for rrel, sf, rf, is_link in adds + updates:
+    os.makedirs(os.path.dirname(rf), exist_ok=True)
+    if os.path.lexists(rf):
+        os.unlink(rf)
+    if is_link:
+        os.symlink(os.readlink(sf), rf)
+    else:
+        shutil.copy2(sf, rf)
+
+for rrel, rf in deletes:
+    if os.path.lexists(rf):
+        os.unlink(rf)
+    parent = os.path.dirname(rf)
+    while parent.startswith(stage_dir) and parent != stage_dir:
+        try:
+            if not os.listdir(parent):
+                os.rmdir(parent)
+                parent = os.path.dirname(parent)
+            else:
+                break
+        except OSError:
+            break
+
+# Zero-Drift Verification Gate
+pc_post = {k: v for k, v in collect_pc_entries().items() if k not in ignored}
+repo_post = {k: v for k, v in collect_repo_entries().items() if k not in ignored}
+drift_missing_repo = sorted(set(pc_post) - set(repo_post))
+drift_missing_pc = sorted(set(repo_post) - set(pc_post))
+drift_hash = []
+for rrel in sorted(set(pc_post) & set(repo_post)):
+    sf, s_link = pc_post[rrel]
+    rf, r_link = repo_post[rrel]
+    if s_link != r_link:
+        drift_hash.append(rrel)
+    elif s_link:
+        if os.readlink(sf) != os.readlink(rf):
+            drift_hash.append(rrel)
+    elif sha256_file(sf) != sha256_file(rf):
+        drift_hash.append(rrel)
+
+if drift_missing_repo or drift_missing_pc or drift_hash:
+    print(f"  [ERROR] Zero-Drift Gate FAILED: missing_in_repo={len(drift_missing_repo)}, missing_on_pc={len(drift_missing_pc)}, diff_hash={len(drift_hash)}")
+    for p in (drift_missing_repo + drift_missing_pc + drift_hash)[:15]:
+        print(f"    - {p}")
+    sys.exit(1)
+
+print(f"  ✓ Zero-Drift Gate PASSED: {len(pc_post)} active files 100% SHA-256 identical to PC.")
+PYEOF
+
+if [ "$DRY_RUN" -eq 1 ]; then
+    echo -e "\n${AMBER}[DRY-RUN] Preview complete. No files modified, no manifest regenerated, no git push executed.${RESET}"
+    exit 0
+fi
+
+# 3. Strict zero-leak policy audit. Never delete local or staged user data.
+echo -e "\n${BOLD}${CYAN}[3/5] Enforcing Strict Zero-Leak Security Shield...${RESET}"
+if ! FLOWORK_REWRITE_ROOT_TAG="${REWRITE_ROOT_TAG}" python3 - "${STAGE_DIR}" <<'PYEOF'
+import os
+import subprocess
+import os
+import sys
+
+stage_dir = sys.argv[1]
+sys.path.insert(0, "/opt/floworkos/bin")
+from flowork_sync_policy import is_excluded_repo_path
+
+purgeable_deletions = {
+    "core/share/golden/Desktop/code.desktop",
+    "packages/apt-sources/sources.list.d/vscode.list",
+    "skel/Desktop/code.desktop",
+    "skel/.local/share/applications/code.desktop",
+    "skel/.local/share/applications/com.microsoft.VSCode.desktop",
+    "skel/.local/share/applications/flowcode.desktop",
+    "core/system/bin/bun",
+    "system/bin/bun",
+}
+rewrite_root_tag = os.environ.get("FLOWORK_REWRITE_ROOT_TAG", "")
+changed = subprocess.check_output(
+    ["git", "-C", stage_dir, "ls-files", "--modified", "--deleted", "--others", "--exclude-standard", "-z"]
+).decode("utf-8", errors="surrogateescape").split("\0")
+blocked = [
+    path for path in changed
+    if path and is_excluded_repo_path(path)
+    and not (
+        rewrite_root_tag
+        and path in purgeable_deletions
+        and not os.path.lexists(os.path.join(stage_dir, path))
+    )
+]
+if blocked:
+    print("[ERROR] Refusing publication because excluded/private paths changed:", file=sys.stderr)
+    for path in blocked[:20]:
+        print(f"  {path}", file=sys.stderr)
+    sys.exit(1)
+PYEOF
+then
+    exit 1
+fi
+
+# Check if there are real changes to commit
+mapfile -t REAL_CHANGES < <(git -C "${STAGE_DIR}" status --porcelain | grep -v -E "manifest\.json" || true)
+if [ "${#REAL_CHANGES[@]}" -eq 0 ]; then
+    echo -e "\n${BOLD}${GREEN}================================================================${RESET}"
+    echo -e "${BOLD}${GREEN}  ✓ ZERO CHANGES: Repository is already 100% up to date!        ${RESET}"
+    echo -e "${BOLD}${GREEN}  No new features, bugfixes, or modifications detected.        ${RESET}"
+    echo -e "${BOLD}${GREEN}================================================================${RESET}"
+    exit 0
+fi
+
+echo -e "${GREEN}✓ Real modifications detected (${#REAL_CHANGES[@]} file(s)):${RESET}"
+for ch in "${REAL_CHANGES[@]:0:10}"; do
+    echo "  ${ch}"
+done
+
+# 4. Mandatory Cryptographic Manifest Synchronization (Hash Mismatch Vaccine)
+echo -e "\n${BOLD}${CYAN}[4/5] Synchronizing Cryptographic SHA-256 Manifest (Mismatch Guard)...${RESET}"
+if [ ! -x "/opt/floworkos/bin/flowork-manifest-gen" ]; then
+    echo -e "${RED}[ERROR] flowork-manifest-gen not found or not executable!${RESET}" >&2
+    exit 1
+fi
+
+/opt/floworkos/bin/flowork-manifest-gen --repo-dir "${STAGE_DIR}" --quiet
+
+# Verify 100% zero-mismatch invariant between manifest and disk
+python3 - <<PYEOF
+import json, hashlib, os, sys
+
+repo_dir = "${STAGE_DIR}"
+mf_path = os.path.join(repo_dir, "manifest.json")
+if not os.path.exists(mf_path):
+    sys.stderr.write("Missing manifest.json\n")
+    sys.exit(1)
+
+with open(mf_path, "r", encoding="utf-8") as f:
+    mf = json.load(f)
+
+mismatches = 0
+for rel, info in mf.get("files", {}).items():
+    fp = os.path.join(repo_dir, rel)
+    if not os.path.exists(fp):
+        mismatches += 1
+        continue
+    h = hashlib.sha256()
+    with open(fp, "rb") as f:
+        while chunk := f.read(65536):
+            h.update(chunk)
+    if h.hexdigest() != info["sha256"]:
+        mismatches += 1
+
+if mismatches > 0:
+    sys.stderr.write(f"[ERROR] Manifest verification failed: {mismatches} mismatches found!\n")
+    sys.exit(1)
+
+print(f"  ✓ Cryptographic SHA-256 Audit: {len(mf.get('files', {}))} files verified. 0 mismatches.")
+PYEOF
+
+NEW_MID=$(python3 -c "import json; print(json.load(open('${STAGE_DIR}/manifest.json')).get('manifest_id',''))")
+NOW_UTC=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+# Keep the generated manifest local for the updater; never rewrite protected
+# core/system version metadata or mirror a generated copy into the core tree.
+cp -f "${STAGE_DIR}/manifest.json" "${FLOWORK_ROOT}/system/manifest.json" 2>/dev/null || true
+cp -f "${STAGE_DIR}/manifest.json.gz" "${FLOWORK_ROOT}/system/manifest.json.gz" 2>/dev/null || true
+
+if [ "$DRY_RUN" -eq 1 ]; then
+    echo -e "\n${AMBER}[DRY-RUN COMPLETE] All files verified. Exiting without git commit or push.${RESET}"
+    exit 0
+fi
+
+if [ "$PREPARE_ONLY" -eq 1 ]; then
+    echo -e "\n${AMBER}[PREPARE-ONLY] Mirror and manifest ready. No git commit or push executed.${RESET}"
+    exit 0
+fi
+
+# 5. Atomic Targeted Git Commit & Push (Only Modified/Repaired Files)
+echo -e "\n${BOLD}${CYAN}[5/5] Committing & Pushing Targeted Updates to GitHub...${RESET}"
+git -C "${STAGE_DIR}" config user.name "Flowork OS"
+git -C "${STAGE_DIR}" config user.email "floworkos@gmail.com"
+
+# Stage only clean, policy-approved changes from managed roots.
+if ! git -C "${STAGE_DIR}" diff --cached --quiet; then
+    echo -e "${RED}[ERROR] The Git index already contains staged changes. Commit or unstage them before using this uploader.${RESET}" >&2
+    exit 1
+fi
+
+if ! FLOWORK_REWRITE_ROOT_TAG="${REWRITE_ROOT_TAG}" python3 - "${STAGE_DIR}" <<'PYEOF'
+import subprocess
+import os
+import sys
+
+stage_dir = sys.argv[1]
+sys.path.insert(0, "/opt/floworkos/bin")
+from flowork_sync_policy import is_excluded_repo_path
+
+purgeable_deletions = {
+    "core/share/golden/Desktop/code.desktop",
+    "packages/apt-sources/sources.list.d/vscode.list",
+    "skel/Desktop/code.desktop",
+    "skel/.local/share/applications/code.desktop",
+    "skel/.local/share/applications/com.microsoft.VSCode.desktop",
+    "skel/.local/share/applications/flowcode.desktop",
+    "core/system/bin/bun",
+    "system/bin/bun",
+}
+rewrite_root_tag = os.environ.get("FLOWORK_REWRITE_ROOT_TAG", "")
+managed_roots = ("core/", "system/", "skel/", "iso-builder/", "packages/", ".gitignore")
+raw = subprocess.check_output(
+    ["git", "-C", stage_dir, "ls-files", "--modified", "--deleted", "--others", "--exclude-standard", "-z"]
+)
+paths = raw.decode("utf-8", errors="surrogateescape").split("\0")
+for path in paths:
+    if not path or not path.startswith(managed_roots):
+        continue
+    full_p = os.path.join(stage_dir, path)
+    if is_excluded_repo_path(path):
+        if (
+            rewrite_root_tag
+            and path in purgeable_deletions
+            and not os.path.lexists(full_p)
+        ):
+            subprocess.run(["git", "-C", stage_dir, "rm", "-f", "--ignore-unmatch", "--", path], check=True)
+        continue
+    if not os.path.exists(full_p):
+        subprocess.run(["git", "-C", stage_dir, "rm", "-f", "--ignore-unmatch", "--", path], check=True)
+    else:
+        subprocess.run(["git", "-C", stage_dir, "add", "-A", "--", path], check=True)
+PYEOF
+then
+    echo -e "${RED}[ERROR] Failed to stage policy-approved files.${RESET}" >&2
+    exit 1
+fi
+git -C "${STAGE_DIR}" add -- manifest.json manifest.json.gz
+
+mapfile -t STAGED_FILES < <(git -C "${STAGE_DIR}" diff --cached --name-only || true)
+if [ "${#STAGED_FILES[@]}" -eq 0 ]; then
+    echo -e "${AMBER}  [!] No modified files staged to push. Repository is up to date.${RESET}"
+    exit 0
+fi
+
+echo -e "${GREEN}✓ Targeted staged files (${#STAGED_FILES[@]} file(s)):${RESET}"
+for sf in "${STAGED_FILES[@]:0:15}"; do
+    echo "  → ${sf}"
+done
+
+if [ -n "$CUSTOM_MSG" ]; then
+    COMMIT_MSG="$CUSTOM_MSG"
+else
+    mapfile -t MOD_NAMES < <(git -C "${STAGE_DIR}" diff --cached --name-only | grep -v 'manifest.json' || true)
+    if [ "${#MOD_NAMES[@]}" -gt 0 ]; then
+        SUMMARY_CHANGES=$(printf '%s, ' "${MOD_NAMES[@]:0:3}" | sed 's/, $//')
+        COMMIT_MSG="update(flowork-os): ${SUMMARY_CHANGES}"
+    else
+        COMMIT_MSG="fix(flowork-os): targeted update & delta manifest sync (${NOW_UTC})"
+    fi
+fi
+
+OLD_HEAD=""
+REMOTE_TAG_REF=""
+if [ -n "$REWRITE_ROOT_TAG" ]; then
+    OLD_HEAD="$(git -C "${STAGE_DIR}" rev-parse HEAD)"
+    if [ "$(git -C "${STAGE_DIR}" rev-list --count HEAD)" != "1" ] \
+        || [ "$(git -C "${STAGE_DIR}" rev-list --max-parents=0 HEAD)" != "$OLD_HEAD" ] \
+        || [ "$(git -C "${STAGE_DIR}" branch --show-current)" != "main" ]; then
+        echo -e "${RED}[ERROR] Refusing root rewrite: local main must contain exactly one root commit.${RESET}" >&2
+        exit 1
+    fi
+    REMOTE_MAIN="$(git -C "${STAGE_DIR}" ls-remote "$REPO_URL" refs/heads/main | awk '{print $1}')"
+    TAG_REFS="$(git -C "${STAGE_DIR}" ls-remote --tags "$REPO_URL" "refs/tags/${REWRITE_ROOT_TAG}" "refs/tags/${REWRITE_ROOT_TAG}^{}")"
+    REMOTE_TAG_REF="$(printf '%s\n' "$TAG_REFS" | awk -v ref="refs/tags/${REWRITE_ROOT_TAG}" '$2 == ref { direct = $1 } END { print direct }')"
+    REMOTE_TAG_COMMIT="$(printf '%s\n' "$TAG_REFS" | awk -v ref="refs/tags/${REWRITE_ROOT_TAG}" '$2 == ref "^{}" { peeled = $1 } $2 == ref { direct = $1 } END { print peeled != "" ? peeled : direct }')"
+    LOCAL_TAG_COMMIT="$(git -C "${STAGE_DIR}" rev-parse -q --verify "refs/tags/${REWRITE_ROOT_TAG}^{commit}" 2>/dev/null || true)"
+    if [ "$REMOTE_MAIN" != "$OLD_HEAD" ] || [ "$REMOTE_TAG_COMMIT" != "$OLD_HEAD" ] || [ "$LOCAL_TAG_COMMIT" != "$OLD_HEAD" ] || [ -z "$REMOTE_TAG_REF" ]; then
+        echo -e "${RED}[ERROR] Refusing root rewrite: remote main, local tag, and remote tag must all match the current root commit.${RESET}" >&2
+        exit 1
+    fi
+    echo -e "${AMBER}→ Verified single-root main and '${REWRITE_ROOT_TAG}' tag; rewrite is lease-protected and atomic.${RESET}"
+    git -C "${STAGE_DIR}" -c user.name="Flowork OS" -c user.email="floworkos@gmail.com" commit --amend -m "$COMMIT_MSG"
+    git -C "${STAGE_DIR}" tag -fa "$REWRITE_ROOT_TAG" -m "$COMMIT_MSG" HEAD
+else
+    git -C "${STAGE_DIR}" -c user.name="Flowork OS" -c user.email="floworkos@gmail.com" commit -m "$COMMIT_MSG"
+fi
+NEW_COMMIT=$(git -C "${STAGE_DIR}" rev-parse HEAD)
+echo -e "${GREEN}✓ Committed: ${NEW_COMMIT:0:10} - ${COMMIT_MSG}${RESET}"
+
+# Setup askpass for non-interactive secure push
+ASKPASS_SCRIPT="$(mktemp /tmp/.flowork_git_askpass.XXXXXX)"
+chmod 700 "${ASKPASS_SCRIPT}"
+cat > "${ASKPASS_SCRIPT}" <<EOF
+#!/usr/bin/env bash
+case "\$1" in
+    *Username*) echo "x-access-token" ;;
+    *Password*) tr -d '\\r\\n[:space:]' < "${TOKEN_PATH}" ;;
+    *) echo "" ;;
+esac
+EOF
+
+trap 'rm -f "${ASKPASS_SCRIPT}"' EXIT
+
+git -C "${STAGE_DIR}" remote remove origin 2>/dev/null || true
+git -C "${STAGE_DIR}" remote add origin "$REPO_URL"
+
+if [ -n "$REWRITE_ROOT_TAG" ]; then
+    echo -e "${CYAN}→ Atomically updating main and '${REWRITE_ROOT_TAG}' with force-with-lease...${RESET}"
+    GIT_ASKPASS="${ASKPASS_SCRIPT}" GIT_ASKPASS_REQUIRE=force GIT_TERMINAL_PROMPT=0 \
+        git -C "${STAGE_DIR}" push --atomic \
+        --force-with-lease="refs/heads/main:${OLD_HEAD}" \
+        --force-with-lease="refs/tags/${REWRITE_ROOT_TAG}:${REMOTE_TAG_REF}" \
+        origin "refs/heads/main:refs/heads/main" "refs/tags/${REWRITE_ROOT_TAG}:refs/tags/${REWRITE_ROOT_TAG}"
+else
+    echo -e "${CYAN}→ Pushing targeted modifications to origin main (normal push)...${RESET}"
+    GIT_ASKPASS="${ASKPASS_SCRIPT}" GIT_ASKPASS_REQUIRE=force GIT_TERMINAL_PROMPT=0 git -C "${STAGE_DIR}" push origin main
+fi
+
+# Also update commit in host version.json
+python3 -c "
+import json
+vp = '/opt/floworkos/system/version.json'
+try:
+    with open(vp, 'r') as f: v = json.load(f)
+    v['commit'] = '${NEW_COMMIT}'
+    with open(vp, 'w') as f: json.dump(v, f, indent=2)
+except Exception: pass
+" 2>/dev/null || true
+
+echo -e "\n${BOLD}${GREEN}================================================================${RESET}"
+echo -e "${BOLD}${GREEN}  👑 SUCCESS: TARGETED UPDATES UPLOADED & HASH-LOCKED!          ${RESET}"
+echo -e "${BOLD}${GREEN}  Commit SHA:    ${NEW_COMMIT:0:10}                                         ${RESET}"
+echo -e "${BOLD}${GREEN}  Manifest ID:   ${NEW_MID:0:12}                                           ${RESET}"
+echo -e "${BOLD}${GREEN}  Zero Leaks:    Protected PAT, vault, and user data verified!   ${RESET}"
+echo -e "${BOLD}${GREEN}  Delta Sync:    Client devices will auto-update without mismatch!${RESET}"
+echo -e "${BOLD}${GREEN}================================================================${RESET}\n"

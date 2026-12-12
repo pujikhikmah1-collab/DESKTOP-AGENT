@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Flowork Authenticator
+GenericName=Local Two-Factor Authenticator
+Comment=Generate two-factor codes from an encrypted local vault
+Exec=/opt/floworkos/apps/flowork-authenticator/bin/flowork-authenticator
+Icon=/opt/floworkos/apps/flowork-authenticator/assets/flowork-authenticator.svg
+Terminal=false
+Categories=Utility;Security;
+Keywords=authenticator;TOTP;2FA;OTP;security;codes;
+StartupNotify=true
+StartupWMClass=Flowork Authenticator

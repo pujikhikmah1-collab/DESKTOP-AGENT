@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Screen Recorder
+Comment=Flowork Screen Studio - High-Definition Video Recording
+Exec=/usr/local/bin/flowork-rec
+Icon=/opt/floworkos/icons/flowork-recorder.png
+Terminal=false
+Categories=AudioVideo;Recorder;
+StartupNotify=false
+X-XFCE-Source=file:///usr/share/applications/flowork-rec.desktop

@@ -1,0 +1,759 @@
+#!/usr/bin/env python3
+# ==============================================================================
+# 👑 FLOWORK SOVEREIGN OS — DELTA OTA UPDATER ENGINE (flowork-update)
+# Content-Addressable SHA-256 Delta Synchronizer & Smart HTTP Fastly-Bypass OTA
+# ==============================================================================
+import argparse
+import gzip
+import hashlib
+import json
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+
+from flowork_sync_policy import (
+    is_excluded_repo_path,
+    is_safe_symlink_target,
+    is_safe_target,
+    normalize_repo_path,
+)
+
+# HUD Styling
+BOLD = "\033[1m"
+GREEN = "\033[38;2;0;255;102m"
+CYAN = "\033[38;2;0;242;254m"
+AMBER = "\033[38;2;255;184;0m"
+RED = "\033[38;2;255;51;102m"
+MUTED = "\033[38;2;100;116;139m"
+RESET = "\033[0m"
+
+DEFAULT_REPO_URL = "https://github.com/pujikhikmah1-collab/DESKTOP-AGENT.git"
+DEFAULT_MANIFEST_URL = "https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/main/manifest.json.gz"
+VERSION_JSON_PATH = "/opt/floworkos/system/version.json"
+DEV_LOCK_PATHS = ("/opt/floworkos/flowork.dev", "/etc/flowork.dev")
+
+PROTECTED_PREFIXES = (
+    "/opt/floworkos/flowork.dev",
+    "/etc/flowork.dev",
+)
+
+EXCLUDED_FILENAMES = {
+    "vault.json",
+    "token",
+    "jwt.key",
+    ".last_alert",
+    ".state.json",
+    "foundry_test_result.json",
+    "test_config.json",
+    "version.json",
+    "manifest.json",
+    "manifest.json.gz",
+    "lightdm.conf",
+}
+
+EXCLUDED_EXTENSIONS = (".pid", ".sock", ".tmp", ".bak", ".log", ".pyc")
+
+
+def is_dev_mode():
+    """Checks whether developer maintenance lock is active."""
+    if os.environ.get("FLOWORK_ENV") == "dev":
+        return True, "FLOWORK_ENV=dev environment variable"
+    for lock in DEV_LOCK_PATHS:
+        if os.path.exists(lock):
+            return True, f"Dev lock file present ({lock})"
+    return False, ""
+
+
+def resolve_backup_root():
+    """Dynamically resolves TimeMachine OTA backups directory without hardcoding."""
+    candidates = []
+    sudo_user = os.environ.get("SUDO_USER")
+    if sudo_user:
+        candidates.append(os.path.expanduser(f"~{sudo_user}/.flowork/timemachine/ota_backups"))
+
+    user_env = os.environ.get("USER")
+    if user_env:
+        candidates.append(os.path.expanduser(f"~{user_env}/.flowork/timemachine/ota_backups"))
+
+    home_env = os.environ.get("HOME")
+    if home_env:
+        candidates.append(os.path.join(home_env, ".flowork/timemachine/ota_backups"))
+
+    candidates.extend([
+        "/home/mrflow/.flowork/timemachine/ota_backups",
+        "/opt/floworkos/timemachine/ota_backups",
+        "/root/.flowork/timemachine/ota_backups",
+    ])
+
+    for c in candidates:
+        parent = os.path.dirname(c)
+        if os.path.isdir(parent) or os.path.isdir(os.path.dirname(parent)):
+            return c
+    return os.path.expanduser("~/.flowork/timemachine/ota_backups")
+
+
+def resolve_upstream_head(git_url):
+    """
+    Fastly CDN Skew Eliminator via Git Smart HTTP.
+    Resolves upstream HEAD commit SHA directly in <200ms.
+    """
+    clean_url = git_url.rstrip("/")
+    if not clean_url.endswith(".git"):
+        clean_url += ".git"
+    info_url = f"{clean_url}/info/refs?service=git-upload-pack"
+    req = urllib.request.Request(
+        info_url,
+        headers={"User-Agent": "git/2.43.0 (flowork-smart-updater)"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            content = resp.read().decode("utf-8", errors="ignore")
+            # First look for refs/heads/main
+            m = re.search(r"([0-9a-fA-F]{40})\s+refs/heads/main", content)
+            if m:
+                return m.group(1).lower()
+            # Fallback to HEAD pointer
+            m = re.search(r"([0-9a-fA-F]{40})\s+HEAD", content)
+            if m:
+                return m.group(1).lower()
+    except Exception:
+        pass
+    return None
+
+
+def sha256_file(path):
+    """Computes SHA-256 checksum for local file."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def load_manifest(manifest_url=None, local_path=None, repo_url=DEFAULT_REPO_URL, head_sha=None):
+    """
+    Loads cryptographic manifest from local file or remote CDN.
+    If head_sha is known, uses commit-pinned URL to eliminate CDN cache skew.
+    """
+    if local_path and os.path.isfile(local_path):
+        if local_path.endswith(".gz"):
+            with gzip.open(local_path, "rb") as f:
+                manifest = json.loads(f.read().decode("utf-8"))
+        else:
+            with open(local_path, "r", encoding="utf-8") as f:
+                manifest = json.load(f)
+    else:
+        # Remote fetch
+        fetch_url = manifest_url
+        if not fetch_url:
+            if head_sha:
+                fetch_url = f"https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/{head_sha}/manifest.json.gz"
+            else:
+                fetch_url = DEFAULT_MANIFEST_URL
+
+        req = urllib.request.Request(
+            fetch_url,
+            headers={"User-Agent": "flowork-update/2.0 (Flowork Sovereign OS)"}
+        )
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            raw_data = resp.read()
+        # Determine decompression
+        if fetch_url.endswith(".gz") or raw_data[:2] == b"\x1f\x8b":
+            payload = gzip.decompress(raw_data).decode("utf-8")
+        else:
+            payload = raw_data.decode("utf-8")
+
+        manifest = json.loads(payload)
+
+    # Pin raw_base_url and commit to head_sha if available
+    if head_sha and not local_path:
+        manifest["commit"] = head_sha
+        manifest["raw_base_url"] = f"https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/{head_sha}"
+    elif "raw_base_url" not in manifest or not manifest["raw_base_url"]:
+        manifest["raw_base_url"] = "https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/main"
+
+    validate_manifest_targets(manifest)
+    return manifest
+
+
+def validate_manifest_targets(manifest):
+    """Reject malformed or out-of-policy paths before computing or applying deltas."""
+    for section in ("files", "symlinks"):
+        entries = manifest.get(section, {})
+        if not isinstance(entries, dict):
+            raise ValueError(f"Invalid manifest {section} section")
+        for rel_path, meta in entries.items():
+            normalized = normalize_repo_path(rel_path)
+            if not normalized or normalized != rel_path or is_excluded_repo_path(normalized):
+                raise ValueError(f"Manifest contains a prohibited path: {rel_path}")
+            if not isinstance(meta, dict):
+                raise ValueError(f"Invalid manifest metadata for {rel_path}")
+            target = meta.get("target")
+            if not is_safe_target(target):
+                raise ValueError(f"Manifest target is outside Flowork-managed paths: {rel_path}")
+            if section == "symlinks" and not is_safe_symlink_target(target, meta.get("link_target")):
+                raise ValueError(f"Manifest symlink escapes Flowork-managed paths: {rel_path}")
+
+
+def is_protected_target(target, rel_path=None):
+    """Checks whether the destination file is protected from automated updates."""
+    if any(target.startswith(p) for p in PROTECTED_PREFIXES):
+        return True
+    if not is_safe_target(target):
+        return True
+    if rel_path and is_excluded_repo_path(rel_path):
+        return True
+    base = os.path.basename(target)
+    if base in EXCLUDED_FILENAMES:
+        return True
+    if any(base.endswith(ext) for ext in EXCLUDED_EXTENSIONS):
+        return True
+    return False
+
+
+def compute_delta(manifest):
+    """
+    Computes delta difference between remote manifest and local filesystem.
+    Audits regular files and symlinks.
+    """
+    validate_manifest_targets(manifest)
+    changed = []
+
+    # 1. Audit regular files
+    files = manifest.get("files", {})
+    for rel_path, meta in files.items():
+        target = meta.get("target")
+        expected_sha = meta.get("sha256")
+        if not target or not expected_sha:
+            continue
+        if is_protected_target(target, rel_path):
+            continue
+
+        if not os.path.lexists(target):
+            changed.append({
+                "type": "file",
+                "rel": rel_path,
+                "target": target,
+                "reason": "missing",
+                "meta": meta
+            })
+        elif os.path.islink(target) or not os.path.isfile(target):
+            changed.append({
+                "type": "file",
+                "rel": rel_path,
+                "target": target,
+                "reason": "type_mismatch",
+                "meta": meta
+            })
+        else:
+            try:
+                local_sha = sha256_file(target)
+                if local_sha != expected_sha:
+                    changed.append({
+                        "type": "file",
+                        "rel": rel_path,
+                        "target": target,
+                        "reason": "modified",
+                        "meta": meta
+                    })
+            except PermissionError:
+                continue
+
+    # 2. Audit symlinks
+    symlinks = manifest.get("symlinks", {})
+    for rel_path, meta in symlinks.items():
+        target = meta.get("target")
+        expected_link = meta.get("link_target")
+        if not target or not expected_link:
+            continue
+        if is_protected_target(target, rel_path):
+            continue
+
+        if not os.path.lexists(target):
+            changed.append({
+                "type": "symlink",
+                "rel": rel_path,
+                "target": target,
+                "link_target": expected_link,
+                "reason": "missing_symlink",
+                "meta": meta
+            })
+        elif not os.path.islink(target):
+            changed.append({
+                "type": "symlink",
+                "rel": rel_path,
+                "target": target,
+                "link_target": expected_link,
+                "reason": "not_a_symlink",
+                "meta": meta
+            })
+        else:
+            current_link = os.readlink(target)
+            if current_link != expected_link:
+                changed.append({
+                    "type": "symlink",
+                    "rel": rel_path,
+                    "target": target,
+                    "link_target": expected_link,
+                    "reason": "symlink_target_changed",
+                    "meta": meta
+                })
+
+    return changed
+
+
+def apply_delta(manifest, changed, local_repo=None, dry_run=False, quiet=False):
+    """
+    Atomically applies deltas with TimeMachine backup snapshot.
+    ETXTBSY-safe via temporary files and os.replace.
+    """
+    if not changed:
+        return {"applied": 0, "backup_dir": None, "restored": 0}
+
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    backup_root = resolve_backup_root()
+    backup_dir = os.path.join(backup_root, ts)
+
+    if not dry_run:
+        os.makedirs(backup_dir, exist_ok=True)
+
+    raw_base = manifest.get("raw_base_url", "").rstrip("/")
+    applied = 0
+    backed_up_items = []
+
+    for item in changed:
+        item_type = item.get("type", "file")
+        target = item["target"]
+        rel = item["rel"]
+        normalized_rel = normalize_repo_path(rel)
+        if (
+            not normalized_rel
+            or normalized_rel != rel
+            or is_excluded_repo_path(rel)
+            or not is_safe_target(target)
+        ):
+            raise ValueError(f"Refusing to apply an out-of-policy update target: {rel}")
+        if item_type == "symlink" and not is_safe_symlink_target(target, item.get("link_target")):
+            raise ValueError(f"Refusing to apply an out-of-policy symlink: {rel}")
+
+        if dry_run:
+            applied += 1
+            continue
+
+        # 1. Create backup of existing file/symlink
+        if os.path.lexists(target):
+            b_path = os.path.join(backup_dir, target.lstrip("/"))
+            os.makedirs(os.path.dirname(b_path), exist_ok=True)
+            if os.path.islink(target):
+                link_dst = os.readlink(target)
+                if os.path.lexists(b_path):
+                    os.unlink(b_path)
+                os.symlink(link_dst, b_path)
+            else:
+                shutil.copy2(target, b_path)
+            backed_up_items.append(target)
+
+        # 2. Apply change based on type
+        if item_type == "symlink":
+            link_target = item["link_target"]
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            # Atomic symlink replacement via temp symlink
+            fd, tmp_symlink = tempfile.mkstemp(dir=os.path.dirname(target), prefix=".ota_sym_")
+            os.close(fd)
+            os.unlink(tmp_symlink)
+            os.symlink(link_target, tmp_symlink)
+            os.replace(tmp_symlink, target)
+            applied += 1
+            continue
+
+        # Regular file download / copy
+        expected_sha = item["meta"]["sha256"]
+        mode = int(item["meta"].get("mode", "644"), 8)
+
+        if local_repo and os.path.isdir(local_repo):
+            src_local = os.path.join(local_repo, rel)
+            if not os.path.isfile(src_local):
+                raise RuntimeError(f"Local source missing in repo: {src_local}")
+            with open(src_local, "rb") as f:
+                data = f.read()
+        else:
+            # URL-encode rel_path per architectural trigger to avoid fragment truncation
+            encoded_rel = urllib.parse.quote(rel, safe="/")
+            url = f"{raw_base}/{encoded_rel}"
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "flowork-update/2.0 (Flowork Sovereign OS)"}
+            )
+            with urllib.request.urlopen(req, timeout=35) as resp:
+                data = resp.read()
+
+        actual_sha = hashlib.sha256(data).hexdigest()
+        if actual_sha != expected_sha:
+            raise RuntimeError(f"SHA-256 mismatch for {rel}: expected {expected_sha}, got {actual_sha}")
+
+        target_dir = os.path.dirname(target)
+        os.makedirs(target_dir, exist_ok=True)
+
+        # Inherit UID/GID from existing file or parent directory
+        target_uid = os.stat(target_dir).st_uid
+        target_gid = os.stat(target_dir).st_gid
+        if os.path.exists(target):
+            try:
+                st = os.stat(target)
+                target_uid = st.st_uid
+                target_gid = st.st_gid
+            except Exception:
+                pass
+
+        # Atomic tempfile creation & replacement
+        fd, tmp_path = tempfile.mkstemp(dir=target_dir, prefix=".ota_")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+
+            os.chmod(tmp_path, mode)
+            try:
+                os.chown(tmp_path, target_uid, target_gid)
+            except PermissionError:
+                pass
+
+            os.replace(tmp_path, target)
+        except Exception:
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
+            raise
+
+        applied += 1
+
+    # Record backup metadata
+    if not dry_run and backed_up_items:
+        meta_record = {
+            "timestamp": ts,
+            "commit": manifest.get("commit"),
+            "manifest_id": manifest.get("manifest_id"),
+            "total_backed_up": len(backed_up_items),
+            "files": backed_up_items,
+        }
+        with open(os.path.join(backup_dir, "ota_meta.json"), "w", encoding="utf-8") as f:
+            json.dump(meta_record, f, indent=2)
+
+    return {"applied": applied, "backup_dir": backup_dir if not dry_run else None}
+
+
+def rollback_latest(quiet=False):
+    """
+    Restores the most recent TimeMachine OTA backup snapshot.
+    """
+    backup_root = resolve_backup_root()
+    if not os.path.isdir(backup_root):
+        return {"restored": 0, "backup_dir": None}
+
+    snaps = sorted(
+        d for d in os.listdir(backup_root)
+        if os.path.isdir(os.path.join(backup_root, d)) and not d.startswith(".")
+    )
+    if not snaps:
+        return {"restored": 0, "backup_dir": None}
+
+    latest = os.path.join(backup_root, snaps[-1])
+    restored = 0
+
+    for root, _, files in os.walk(latest):
+        for fname in files:
+            if fname == "ota_meta.json":
+                continue
+            src = os.path.join(root, fname)
+            rel = os.path.relpath(src, latest)
+            dst = "/" + rel
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            if os.path.islink(src):
+                link_dst = os.readlink(src)
+                if os.path.lexists(dst):
+                    os.unlink(dst)
+                os.symlink(link_dst, dst)
+            else:
+                shutil.copy2(src, dst)
+            restored += 1
+
+    return {"restored": restored, "backup_dir": latest}
+
+
+def update_system_version(manifest):
+    """Synchronizes /opt/floworkos/system/version.json with applied commit."""
+    if not os.path.isfile(VERSION_JSON_PATH):
+        return
+    try:
+        with open(VERSION_JSON_PATH, "r", encoding="utf-8") as f:
+            v_data = json.load(f)
+    except Exception:
+        v_data = {}
+
+    v_data["commit"] = manifest.get("commit", v_data.get("commit", ""))
+    v_data["manifest_id"] = manifest.get("manifest_id", v_data.get("manifest_id", ""))
+    v_data["last_updated"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if "version" in manifest:
+        v_data["version"] = manifest["version"]
+
+    try:
+        tmp_fd, tmp_file = tempfile.mkstemp(dir=os.path.dirname(VERSION_JSON_PATH), prefix=".ver_")
+        with os.fdopen(tmp_fd, "w", encoding="utf-8") as f:
+            json.dump(v_data, f, indent=2)
+            f.write("\n")
+        os.chmod(tmp_file, 0o644)
+        os.replace(tmp_file, VERSION_JSON_PATH)
+    except Exception:
+        pass
+
+
+def notify_desktop(title, message, icon="system-software-update"):
+    """Dispatches a desktop notification if an active graphical display session exists."""
+    if not shutil.which("notify-send"):
+        return
+    try:
+        subprocess.run(
+            ["notify-send", "-a", "Flowork OS Updater", "-i", icon, title, message],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=False
+        )
+    except Exception:
+        pass
+
+
+def reload_modified_services(changed):
+    """Reload only systemd managers whose unit files were updated."""
+    system_units_touched = any(
+        item["target"].startswith("/etc/systemd/") for item in changed
+    )
+    user_units_touched = any(
+        item["target"].startswith("/opt/floworkos/system/systemd/") for item in changed
+    )
+    if not shutil.which("systemctl"):
+        return
+
+    if system_units_touched:
+        try:
+            subprocess.run(["systemctl", "daemon-reload"], check=True)
+        except (OSError, subprocess.CalledProcessError) as exc:
+            print(f"[flowork-update] Could not reload system systemd units: {exc}", file=sys.stderr)
+
+    if user_units_touched:
+        if os.geteuid() == 0:
+            users = []
+            for entry in pwd.getpwall():
+                runtime_dir = f"/run/user/{entry.pw_uid}"
+                if entry.pw_uid >= 1000 and os.path.exists(os.path.join(runtime_dir, "bus")):
+                    users.append((entry.pw_name, entry.pw_uid, runtime_dir))
+        else:
+            users = [(os.environ.get("USER", ""), os.getuid(), os.environ.get("XDG_RUNTIME_DIR", ""))]
+
+        for username, uid, runtime_dir in users:
+            if not username or not runtime_dir:
+                continue
+            env = os.environ.copy()
+            env["XDG_RUNTIME_DIR"] = runtime_dir
+            env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={runtime_dir}/bus"
+            command = ["systemctl", "--user", "daemon-reload"]
+            if os.geteuid() == 0:
+                command = ["runuser", "-u", username, "--", *command]
+            try:
+                subprocess.run(command, env=env, check=True)
+            except (OSError, subprocess.CalledProcessError) as exc:
+                print(
+                    f"[flowork-update] Could not reload user systemd units for {username} (uid {uid}): {exc}",
+                    file=sys.stderr,
+                )
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Flowork OS Sovereign Delta OTA Updater")
+    parser.add_argument("--check", action="store_true", help="Check for delta updates without modifying system")
+    parser.add_argument("--apply", action="store_true", help="Apply delta updates with atomic snapshot backup")
+    parser.add_argument("--rollback", action="store_true", help="Rollback latest OTA backup")
+    parser.add_argument("--auto", action="store_true", help="Background automated timer mode with dev-lock guard")
+    parser.add_argument("--silent", "--quiet", action="store_true", dest="silent", help="Quiet operation for systemd/cron")
+    parser.add_argument("--force", action="store_true", help="Bypass development mode lock or force update")
+    parser.add_argument("--dry-run", action="store_true", help="Simulate update actions without writing to disk")
+    parser.add_argument("--json", action="store_true", help="Output results strictly in JSON format")
+    parser.add_argument("--manifest-url", default=None, help="Custom remote manifest URL")
+    parser.add_argument("--local-manifest", default=None, help="Path to local manifest.json or manifest.json.gz")
+    parser.add_argument("--local-repo", default=None, help="Local git repository root for offline delta application")
+    parser.add_argument("--repo-url", default=DEFAULT_REPO_URL, help="Git repository URL for Smart HTTP HEAD resolution")
+
+    args = parser.parse_args()
+
+    # 1. Dev Mode Guard for automated timers
+    if args.auto and not args.force:
+        dev_active, reason = is_dev_mode()
+        if dev_active:
+            if not args.silent:
+                print(f"[AUTO-UPDATE] System maintenance lock active ({reason}). Automated update deferred.")
+            sys.exit(0)
+
+    # 2. Rollback Operation
+    if args.rollback:
+        res = rollback_latest(quiet=args.silent)
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            if res["restored"] > 0:
+                print(f"{BOLD}{GREEN}✓ Rolled back {res['restored']} files from {res['backup_dir']}{RESET}")
+            else:
+                print(f"{AMBER}No OTA backup snapshots found to restore.{RESET}")
+        sys.exit(0)
+
+    # 3. Smart HTTP Upstream Resolution (Eliminates Fastly CDN cache skew)
+    head_sha = None
+    if not args.local_manifest:
+        head_sha = resolve_upstream_head(args.repo_url)
+
+    # 4. Manifest Retrieval
+    try:
+        manifest = load_manifest(
+            manifest_url=args.manifest_url,
+            local_path=args.local_manifest,
+            repo_url=args.repo_url,
+            head_sha=head_sha,
+        )
+    except Exception as e:
+        if args.auto:
+            if not args.silent:
+                print(f"[AUTO-UPDATE] Remote manifest unreachable: {e}. Gracefully deferred.")
+            sys.exit(0)
+        if args.json:
+            print(json.dumps({"error": str(e), "status": "FAIL"}))
+        else:
+            print(f"{BOLD}{RED}[ERROR] Failed to retrieve manifest: {e}{RESET}", file=sys.stderr)
+        sys.exit(1)
+
+    # 5. Compute Deltas
+    changed = compute_delta(manifest)
+
+    # 6. Automated Mode Flow
+    if args.auto:
+        if not changed:
+            if not args.silent:
+                print(f"[AUTO-UPDATE] System is 100% up to date at commit {manifest.get('commit', 'head')[:8]}.")
+            sys.exit(0)
+
+        # Apply updates automatically
+        try:
+            res = apply_delta(
+                manifest,
+                changed,
+                local_repo=args.local_repo,
+                dry_run=args.dry_run,
+                quiet=args.silent,
+            )
+            update_system_version(manifest)
+            reload_modified_services(changed)
+
+            # Trigger hydration check
+            hydrate_bin = "/opt/floworkos/bin/flowork-hydrate"
+            if os.path.isfile(hydrate_bin) and os.access(hydrate_bin, os.X_OK):
+                subprocess.run([hydrate_bin], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+            notify_desktop(
+                "Flowork OS Updated",
+                f"Applied {res['applied']} delta updates ({manifest.get('commit', '')[:8]}). System is current.",
+                icon="software-update-available"
+            )
+            if not args.silent:
+                print(f"[AUTO-UPDATE] Successfully applied {res['applied']} delta updates.")
+            sys.exit(0)
+        except Exception as e:
+            if not args.silent:
+                print(f"[AUTO-UPDATE] Update application failed: {e}", file=sys.stderr)
+            sys.exit(1)
+
+    # 7. Apply Operation (Manual CLI)
+    if args.apply:
+        if not changed:
+            if args.json:
+                print(json.dumps({"applied": 0, "status": "UP_TO_DATE", "commit": manifest.get("commit")}))
+            else:
+                print(f"{BOLD}{GREEN}✓ System is already 100% up to date. Zero deltas detected.{RESET}")
+            sys.exit(0)
+
+        res = apply_delta(
+            manifest,
+            changed,
+            local_repo=args.local_repo,
+            dry_run=args.dry_run,
+            quiet=args.silent,
+        )
+        if not args.dry_run:
+            update_system_version(manifest)
+            reload_modified_services(changed)
+
+            # Trigger decoupled hydration
+            hydrate_bin = "/opt/floworkos/bin/flowork-hydrate"
+            if os.path.isfile(hydrate_bin) and os.access(hydrate_bin, os.X_OK):
+                subprocess.run([hydrate_bin], check=False)
+
+        out = {
+            "status": "APPLIED" if not args.dry_run else "DRY_RUN",
+            "commit": manifest.get("commit"),
+            "manifest_id": manifest.get("manifest_id"),
+            "delta_count": len(changed),
+            **res
+        }
+        if args.json:
+            print(json.dumps(out, indent=2))
+        else:
+            action_verb = "Applied" if not args.dry_run else "Simulated"
+            print(f"\n{BOLD}{GREEN}✓ {action_verb} {res['applied']} delta updates!{RESET}")
+            if res.get("backup_dir"):
+                print(f"  * TimeMachine Backup: {BOLD}{res['backup_dir']}{RESET}")
+            print(f"  * Remote Commit:     {BOLD}{manifest.get('commit', 'unknown')}{RESET}")
+            print(f"  * Manifest ID:       {BOLD}{manifest.get('manifest_id', 'unknown')[:16]}{RESET}\n")
+        sys.exit(0)
+
+    # 8. Check Operation (Default if neither apply nor rollback)
+    out = {
+        "status": "PASS",
+        "commit": manifest.get("commit"),
+        "manifest_id": manifest.get("manifest_id"),
+        "total_manifest_files": len(manifest.get("files", {})),
+        "total_manifest_symlinks": len(manifest.get("symlinks", {})),
+        "delta_count": len(changed),
+        "sample_deltas": [
+            {"type": c.get("type", "file"), "target": c["target"], "reason": c["reason"]}
+            for c in changed[:30]
+        ],
+    }
+    if args.json:
+        print(json.dumps(out, indent=2))
+    else:
+        print(f"\n{BOLD}{CYAN}================================================================{RESET}")
+        print(f"{BOLD}{GREEN}  👑 FLOWORK OS — DELTA OTA UPDATE AUDITOR                       {RESET}")
+        print(f"{BOLD}{CYAN}================================================================{RESET}")
+        print(f"  * Upstream Commit:    {BOLD}{out['commit']}{RESET}")
+        print(f"  * Manifest Files:     {BOLD}{out['total_manifest_files']}{RESET}")
+        print(f"  * Manifest Symlinks:  {BOLD}{out['total_manifest_symlinks']}{RESET}")
+        print(f"  * Pending Deltas:     {BOLD}{out['delta_count']}{RESET}")
+        if changed:
+            print(f"\n{AMBER}Pending Modifications / Additions:{RESET}")
+            for c in out["sample_deltas"]:
+                print(f"  - [{c['reason']}] ({c['type']}) {c['target']}")
+            if len(changed) > 30:
+                print(f"  ... and {len(changed) - 30} more items.")
+        else:
+            print(f"\n{BOLD}{GREEN}✓ System is 100% synchronized with remote upstream!{RESET}")
+        print(f"{CYAN}================================================================{RESET}\n")
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

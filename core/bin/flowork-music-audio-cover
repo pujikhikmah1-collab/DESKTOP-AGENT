@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# FLOWORKOS.COM - Menu 09 WAV and cover launcher
+# Contributor: floworkos@gmail.com
+exec python3 /opt/floworkos/engine/music_compilation/music_compilation_audio_cover.py "$@"

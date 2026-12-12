@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Flowork Audio Init
+Comment=Ensure ALSA and PipeWire audio hardware are unmuted and routed correctly
+Exec=/usr/local/bin/flowork-audio-init
+Terminal=false
+Hidden=false
+X-GNOME-Autostart-enabled=true
+StartupNotify=false

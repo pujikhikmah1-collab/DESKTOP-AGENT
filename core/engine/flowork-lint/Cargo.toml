@@ -1,0 +1,16 @@
+[package]
+name = "flowork-lint"
+version = "1.0.0"
+edition = "2021"
+authors = ["FloworkOS.com <floworkos@gmail.com>"]
+description = "Flowork Sovereign Multi-Domain System Linter & Noise-Filtering Runner"
+
+[dependencies]
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

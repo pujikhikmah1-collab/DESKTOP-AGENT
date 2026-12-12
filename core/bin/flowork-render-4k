@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Sovereign 4K UHD Video Renderer CLI Launcher (Node 07)
+export PYTHONPATH="/opt/floworkos/engine${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -c 'import sys; sys.argv[0] = "flowork-render-4k"; from renderer_4k.renderer_4k import main; main()' "$@"

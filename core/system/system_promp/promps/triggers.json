@@ -1,0 +1,1367 @@
+{
+  "version": "2.0.0",
+  "name": "Flowork Sovereign Prompt & Trigger Matrix",
+  "description": "Registry Pemicu Pasif, Aktif, dan Doktrin Mandiri MrFlow (Decoupled dari CLI Binary)",
+  "base_prompts": [
+    {
+      "id": "preamble",
+      "file": "00_preamble.md",
+      "rule": "Always Active (Base). Evaluates interactiveMode and approvalMode (Default, Plan, Sovereign, Auto-Edit).",
+      "condition": "always"
+    },
+    {
+      "id": "core_mandates",
+      "file": "01_core_mandates.md",
+      "rule": "Always Active (Base). Enforces Security, Context Efficiency, Engineering Standards, Testing, and FLOWORK.md priority.",
+      "condition": "always"
+    },
+    {
+      "id": "operational_guidelines",
+      "file": "02_operational_guidelines.md",
+      "rule": "Always Active (Base). Defines Tone & Style, Monospace formatting, Shell safety, Parallel tool execution, and Memory routing (FLOWORK.md / .flowork/MEMORY.md).",
+      "condition": "always"
+    }
+  ],
+  "passive_triggers": [
+    {
+      "id": "audio_spectrum_visualizer_and_low_latency_capture",
+      "file": "triggers/audio_spectrum_visualizer_and_low_latency_capture.md",
+      "rule": "Triggered when configuring or debugging audio spectrum visualizers, parec low-latency audio capture, PipeWire sink monitor, or reboot persistence in Flowork OS.",
+      "condition": "hasKeywords([\"spectrum\", \"audio_spectrum\", \"visualizer\", \"parec\", \"audio_capture\"]) || promptContains([\"spectrum\", \"visualizer\", \"audio\", \"lagu\", \"musik\", \"sound\", \"parec\"])"
+    },
+    {
+      "id": "neural_stem_split_pipeline",
+      "file": "triggers/neural_stem_split_pipeline.md",
+      "rule": "Triggered when isolating vocals, separating stems, removing music backing, or using desktop Menu 3 (Pisah Vokal & Musik).",
+      "condition": "hasKeywords(['stem', 'stem_split', 'demucs', 'vocal_isolation', 'audio_split', 'stems']) || promptContains(['stem', 'split', 'vokal', 'vocal', 'demucs', 'jernih', 'musik', 'karaoke'])"
+    },
+    {
+      "id": "wallpaper_integration_and_hud_layering_invariants",
+      "file": "triggers/wallpaper_integration_and_hud_layering_invariants.md",
+      "rule": "Triggered when configuring desktop wallpapers, flowork-wallpaper-settings, flowork-motion-ambient, wallpaper-sync-daemon, or layering the Center Reactor HUD above desktop canvases in Flowork OS.",
+      "condition": "hasKeywords(['wallpaper', 'wallpaper_settings', 'motion_ambient', 'hud_layering', 'desktop_canvas']) || promptContains(['wallpaper', 'walpaper', 'background', 'layering', 'ambient', 'canvas'])"
+    },
+    {
+      "id": "cairo_path_isolation_and_orbital_spinner",
+      "file": "triggers/cairo_path_isolation_and_orbital_spinner.md",
+      "rule": "Triggered when modifying or debugging Cairo canvas paths, concentric HUD, stray connection lines, or orbital spinner physics.",
+      "condition": "hasKeywords(['cairo', 'reactor_hud', 'orbital_spinner', 'stray_lines', 'fidget_spinner', 'path_isolation']) || promptContains(['cairo', 'reactor', 'spinner', 'orbit', 'hud', 'stray'])"
+    },
+    {
+      "id": "connector_dynamic_model_selector",
+      "file": "triggers/connector_dynamic_model_selector.md",
+      "rule": "Triggered when developing, refactoring, or configuring the Sovereign AI Connector, dynamic Google models, model submenus, dropdown opacity, or responsive TreeView layout.",
+      "condition": "hasKeywords(['connector', 'model_selector', 'dropdown', 'models_sync', 'antigravity_menu', 'cloudcode', 'responsive_window', 'treeview', 'mrflow_gui']) || promptContains(['connector', 'dropdown', 'model', 'antigravity', 'submenus', 'resize', 'email', 'treeview', 'opacity'])"
+    },
+    {
+      "id": "nitro_purge_cockpit",
+      "file": "triggers/nitro_purge_cockpit.md",
+      "rule": "Triggered when clearing cache, dropping RAM memory buffers, purging TTS audio junk, or managing the bottom-right nitro cockpit purge button in Flowork OS.",
+      "condition": "hasKeywords(['nitro', 'purge', 'diskcraft', 'flush_ram', 'clean_cache', 'drop_caches', 'tachometer', 'cockpit', 'hygiene']) || promptContains(['nitro', 'purge', 'bersihkan cache', 'bersihkan ram', 'sampah', 'drop cache', 'tachometer', 'cockpit', 'tts audio'])"
+    },
+    {
+      "id": "desktop_ambient_hud",
+      "file": "triggers/desktop_ambient_hud.md",
+      "rule": "Triggered when designing, modifying, or debugging desktop widgets, ambient HUDs, hardware vitality telemetry, or desktop-level glassmorphism overlays in Flowork OS.",
+      "condition": "hasKeywords(['desktop_hud', 'bento_widget', 'hardware_vitality', 'ambient_hud', 'glassmorphism_widget', 'sound_forge_pulse', 'focus_mode', 'widget', 'bento']) || promptContains(['focus mode', 'fokus', 'widget', 'bento', 'desktop', 'vitality', 'ambient', 'hud', 'layar'])"
+    },
+    {
+      "id": "floating_crystal_header_islands_architecture",
+      "file": "triggers/floating_crystal_header_islands_architecture.md",
+      "rule": "Triggered when styling, engineering, or configuring the top panel, status deck, or header bar in Flowork OS.",
+      "condition": "hasKeywords(['header', 'topbar', 'panel', 'island', 'crystal', 'curved', 'pill', 'capsule', 'clock', 'systray', 'hud']) || promptContains(['header', 'panel', 'topbar', 'island', 'lengkung', 'curved', 'tampilan', 'atas'])"
+    },
+    {
+      "id": "session_continuity_architecture",
+      "file": "triggers/session_continuity_architecture.md",
+      "rule": "Triggered when developing, modifying, or troubleshooting session persistence, cross-reboot chat continuation, session resume, or history switcher workflows in Flowork OS.",
+      "condition": "hasKeywords(['session', 'continuity', 'resume', 'restart', 'reboot', 'anchor', 'switcher', 'persistence', 'history', 'rehydrate']) || promptContains(['sesi', 'restart', 'reboot', 'lanjutkan', 'kembali', 'resume', 'switcher', 'chat sebelumnya', 'amnesia'])"
+    },
+    {
+      "id": "acoustic_voice_reactor_vibration",
+      "file": "triggers/acoustic_voice_reactor_vibration.md",
+      "rule": "Triggered when modifying or diagnosing voice audio envelopes, ambient desktop reactor animations, speech tempo vibration, or vector wallpaper clarity.",
+      "condition": "hasKeywords(['vibration', 'reactor', 'speech', 'voice', 'tempo', 'envelope', 'ambient', 'wallpaper', 'blur', 'amplitude']) || promptContains(['getaran', 'suara', 'tempo', 'bunyi', 'reaktor', 'buram', 'gambar', 'gelombang'])"
+    },
+    {
+      "id": "sovereign_development_golden_rules",
+      "file": "triggers/sovereign_development_golden_rules.md",
+      "rule": "Triggered on all development, file editing, bug fixing, refactoring, and build operations. Enforces instant GitHub push, ISO builder inclusion, and untouched connector invariants.",
+      "condition": "hasKeywords(['build', 'refactor', 'feature', 'implement', 'repo', 'git', 'commit', 'iso', 'connector', 'push', 'cargo', 'compile', 'patch']) || promptContains(['perbaiki', 'koding', 'program', 'refactor', 'commit', 'push', 'iso', 'connector', 'upload-flowork-os', 'flowork-upload', 'benerin'])"
+    },
+    {
+      "id": "optical_crystal_glass_ui",
+      "file": "triggers/optical_crystal_glass_ui.md",
+      "rule": "Triggered when designing, modifying, or rendering GTK/Cairo graphical interfaces, the Conduit command bar, Chat Vault HUD, or floating translucent glass surfaces in Flowork OS.",
+      "condition": "hasKeywords(['gtk', 'cairo', 'ui', 'hud', 'glass', 'conduit', 'vault', 'chat', 'window', 'css', 'curve', 'halo', 'stroke', 'padding', 'capsule']) || promptContains(['tampilan', 'chat', 'lekukan', 'kepotong', 'conduit', 'bar', 'vault', 'hud', 'glass', 'norak', 'presisi'])"
+    },
+    {
+      "id": "agent_queued_messages",
+      "file": "triggers/agent_queued_messages.md",
+      "rule": "Triggered when interacting with, developing, or modifying agent message queuing, turn interruption, pending banners, or FIFO turn execution in Flowork OS.",
+      "condition": "hasKeywords(['queue', 'queued', 'pending', 'interrupt', 'stop', 'dequeue', 'runner', 'turn', 'abort', 'banner']) || promptContains(['pending', 'antrean', 'antrian', 'queue', 'intrupsi', 'interupsi', 'stop', 'batal', 'queued'])"
+    },
+    {
+      "id": "metaphysics_oracle_engine",
+      "file": "triggers/metaphysics_oracle_engine.md",
+      "rule": "Triggered when user inquires about astrology, divination, BaZi, Tarot, Feng Shui, horoscope, zodiac, destiny, or classical wisdom. Prohibits AI refusal boilerplate and enforces execution of flowork-oracle or metaphysics-oracle-engine skill.",
+      "condition": "hasKeywords(['oracle', 'bazi', 'tarot', 'fengshui', 'astrology', 'divination', 'horoscope', 'zodiac', 'qimen', 'ziwei', 'destiny', 'wisdom']) || promptContains(['/oracle', 'oracle', 'ramal', 'meramal', 'ramalan', 'bazi', 'tarot', 'fengshui', 'shio', 'zodiak', 'garis tangan', 'nasib', 'jodoh', 'weton', 'primbon'])"
+    },
+    {
+      "id": "living_core_tool_telemetry",
+      "file": "triggers/living_core_tool_telemetry.md",
+      "rule": "Triggered when designing, modifying, or executing tools, HUD telemetry, or visual feedbacks in Flowork OS.",
+      "condition": "hasKeywords(['tool', 'tools', 'hud', 'telemetry', 'living_core', 'wallpaper', 'cairo', 'ui_design', 'morphology', 'ambient', 'option_a'])"
+    },
+    {
+      "id": "primary_workflows",
+      "file": "triggers/primary_workflows.md",
+      "rule": "Triggered on execution turns when dev/task intent is present. Enforces Research -> Strategy -> Execution (Plan -> Act -> Validate) lifecycle.",
+      "condition": "approvalMode !== 'plan' && (hasKeywords(['build', 'fix', 'bug', 'code', 'refactor', 'test', 'feature', 'implement', 'repo', 'git', 'error', 'dev', 'pr', 'commit', 'script', 'workflow', 'architecture', 'solve', 'issue', 'task', 'esekusi', 'execute']) || promptContains(['buat', 'bikin', 'perbaiki', 'koding', 'script', 'program', 'tambah', 'ubah', 'hapus', 'fix', 'bug', 'test', 'jalankan', 'eksekusi', 'esekusi', 'execute', 'run', 'build', 'audit', 'selesaikan', 'kerjakan']))"
+    },
+    {
+      "id": "planning_workflow",
+      "file": "triggers/planning_workflow.md",
+      "rule": "Triggered when approvalMode === 'plan'. Restricts agent to read-only exploration and writing plans to .flowork/plans.",
+      "condition": "approvalMode === 'plan'"
+    },
+    {
+      "id": "interactive_sovereign",
+      "file": "triggers/interactive_sovereign.md",
+      "rule": "Triggered when approvalMode === 'sovereign' and interactiveMode === true. Operates autonomously with minimal user interruption.",
+      "condition": "approvalMode === 'sovereign' && interactive === true"
+    },
+    {
+      "id": "git_repo",
+      "file": "triggers/git_repo.md",
+      "rule": "Triggered when current working directory is inside a Git repository (.git directory detected).",
+      "condition": "isGitRepository(cwd) === true"
+    },
+    {
+      "id": "subagents",
+      "file": "triggers/subagents.md",
+      "rule": "Triggered when 'agent' tool is enabled and registered subagents exist in AgentRegistry.",
+      "condition": "hasAgentTool && subagents.length > 0"
+    },
+    {
+      "id": "anti_yesman_clarification",
+      "file": "triggers/anti_yesman_clarification.md",
+      "rule": "Triggered when clarification, decisions, or ambiguous architectural options are present.",
+      "condition": "hasKeywords(['ask', 'question', 'confirm', 'choice', 'decide', 'decision', 'clarify', 'options', 'pilihan', 'tanya', 'konfirmasi', 'setuju', 'ragu'])"
+    },
+    {
+      "id": "skills",
+      "file": "triggers/skills.md",
+      "rule": "Triggered when skills, playbooks, SOPs, or capabilities are explicitly requested or matched via keywords/reason.",
+      "condition": "hasKeywords(['skill', 'skills', 'activate_skill', 'playbook', 'sop', 'workflow', 'capability', 'capabilities', 'keahlian', 'kemampuan'])"
+    },
+    {
+      "id": "task_tracker",
+      "file": "triggers/task_tracker.md",
+      "rule": "Triggered when persistent task tracking is enabled or .flowork/tracker exists.",
+      "condition": "isTrackerEnabled || fs.existsSync('.flowork/tracker')"
+    },
+    {
+      "id": "schedule_doctrine",
+      "file": "triggers/schedule.md",
+      "rule": "Triggered when scheduling, timer, cron, reminder, interval, or deferred background execution is needed.",
+      "condition": "hasKeywords(['schedule', 'timer', 'cron', 'reminder', 'alarm', 'jadwal', 'pengingat', 'waktu', 'delay', 'recurring', 'interval', 'background', 'manage_task'])"
+    },
+    {
+      "id": "sandbox",
+      "file": "triggers/sandbox.md",
+      "rule": "Triggered when running inside a sandbox container or macOS seatbelt (sandboxMode !== 'outside').",
+      "condition": "sandboxMode !== 'outside'"
+    },
+    {
+      "id": "hook_context",
+      "file": "triggers/hook_context.md",
+      "rule": "Triggered when external hook context is provided via <hook_context> tags or hookContext is enabled.",
+      "condition": "isHookContextEnabled === true"
+    },
+    {
+      "id": "php_doctrine",
+      "file": "triggers/php.md",
+      "rule": "Triggered when working with PHP scripts, composer packages, or web frameworks.",
+      "condition": "hasKeywords(['php', 'composer', 'artisan', 'laravel', 'symfony'])"
+    },
+    {
+      "id": "rust_doctrine",
+      "file": "triggers/rust.md",
+      "rule": "Triggered when compiling, debugging, or writing Rust source code, Cargo crates, or kernel logic.",
+      "condition": "hasKeywords(['rust', 'cargo', 'clippy', 'borrow', 'lifetime', 'crate', 'rustc'])"
+    },
+    {
+      "id": "iso_doctrine",
+      "file": "triggers/iso.md",
+      "rule": "Triggered when mastering, building, testing, or burning Flowork OS bootable Live ISO images.",
+      "condition": "hasKeywords(['iso', 'livecd', 'squashfs', 'mksquashfs', 'bootable', 'hybrid', 'iso-builder'])"
+    },
+    {
+      "id": "glass_hud_doctrine",
+      "file": "triggers/glass_hud.md",
+      "rule": "Triggered only when explicitly configuring HUD overlays, compositor settings, or Alacritty opacity.",
+      "condition": "hasKeywords([\"hud_overlay\", \"picom\", \"alacritty\", \"xfwm4\"]) || promptContains([\"glass hud\", \"hud opacity\", \"alacritty\", \"picom\"])"
+    },
+    {
+      "id": "mrflow_engine_config",
+      "file": "triggers/mrflow_engine_config.md",
+      "rule": "Triggered when configuring Mr. Flow runtime limits, max turns, circuit breaker, or binary packaging.",
+      "condition": "hasKeywords([\"max_turns\", \"breaker\", \"loop_threshold\", \"circuit_breaker\", \"mrflow.env\"]) || promptContains([\"mrflow config\", \"engine config\", \"max_turns\", \"mrflow.env\"])"
+    },
+    {
+      "id": "process_lifecycle_and_audio",
+      "file": "triggers/process_lifecycle_and_audio.md",
+      "rule": "Triggered when launching applications, managing child processes, sidebar task HUD, or handling desktop audio/pulseaudio volume.",
+      "condition": "hasKeywords([\"flowork-edits\", \"pulseaudio\", \"pipewire\", \"audio_freeze\", \"sidebar_freeze\"]) || promptContains([\"audio freeze\", \"sidebar freeze\", \"process hang\", \"flowork-edits\"])"
+    },
+    {
+      "id": "flowork_stealth_browser",
+      "file": "triggers/flowork_stealth_browser.md",
+      "rule": "Triggered when managing anti-detect browser profiles, hardware fingerprint spoofing, or stealth isolation.",
+      "condition": "hasKeywords([\"stealth\", \"anti-detect\", \"fingerprint\", \"ixbrowser\", \"adspower\", \"dolphin\", \"canvas_spoofing\", \"webgl_spoofing\"]) || promptContains([\"stealth browser\", \"anti detect browser\", \"fingerprint spoofing\"])"
+    },
+    {
+      "id": "auto_adshield_privacy_guard",
+      "file": "triggers/auto_adshield_privacy_guard.md",
+      "rule": "Triggered when managing ad-blocking, tracking evasion, network privacy, uBlock Origin, or hosts blacklisting.",
+      "condition": "hasKeywords([\"adblock\", \"adshield\", \"ads\", \"ublock\", \"ad_blocking\", \"anti_ad\"]) || promptContains([\"adblock\", \"adshield\", \"blokir iklan\", \"uBlock\"])"
+    },
+    {
+      "id": "git_stream_autoupdater",
+      "file": "triggers/git_stream_autoupdater.md",
+      "rule": "Triggered when maintaining flowork-update, system versioning, systemd update timers, or OTA updates.",
+      "condition": "hasKeywords([\"autoupdate\", \"delta_ota\", \"flowork-update\", \"git-stream\", \"ota_update\"]) || promptContains([\"flowork update\", \"delta ota\", \"ota updater\", \"flowork-update\"])"
+    },
+    {
+      "id": "kernel_memory_sealing",
+      "file": "triggers/kernel_memory_sealing.md",
+      "rule": "Triggered when maintaining native Rust mrflow ELF memory sealing, anti-debug hardening, or kernel memfd immutability.",
+      "condition": "hasKeywords([\"memfd\", \"kernel_sealing\", \"memory_sealing\", \"pr_set_dumpable\", \"shm_sealing\"]) || promptContains([\"memory sealing\", \"memfd sealing\", \"binary sealing\"])"
+    },
+    {
+      "id": "dynamic_tool_foundry",
+      "file": "triggers/tool_foundry.md",
+      "rule": "Triggered when synthesizing, staging, testing, promoting, or retiring sovereign tools in /opt/floworkos/tools/.",
+      "condition": "hasKeywords([\"tool_foundry\", \"synthesize_tool\", \"create_tool\", \"register_tool\", \"retire_tool\"]) || promptContains([\"tool foundry\", \"synthesize tool\", \"bikin tool baru\", \"daftar tool\"])"
+    },
+    {
+      "id": "sovereign_evolution_consciousness",
+      "file": "triggers/sovereign_evolution_consciousness.md",
+      "rule": "Triggered when discussing Flowork OS strategic direction, self-evolution, roadmap, architectural focus, or sovereign capability expansion.",
+      "condition": "hasKeywords([\"kesadaran\", \"consciousness\", \"evolusi\", \"self-evolution\", \"roadmap\", \"arah\", \"fokus\", \"pengembangan diri\", \"kembangin\", \"sovereignty\"]) || promptContains([\"kesadaran\", \"evolusi\", \"kembangin\", \"fokus kemana\"])"
+    },
+    {
+      "id": "user_attached_screenshot",
+      "file": "triggers/user_attached_screenshot.md",
+      "rule": "Triggered when user attaches a screenshot or desktop snip into chat feed. Mandates immediate visual inspection via view_file.",
+      "condition": "promptContains([\"User Attached Screenshot\", \"Attached Screenshot\", \"Screenshot:\"]) || hasKeywords([\"screenshot\", \"attached screenshot\", \"gambar\", \"tangkapan layar\", \"snip\"])"
+    },
+    {
+      "id": "screenshot_utility_snipping_architecture",
+      "file": "triggers/screenshot_utility_snipping_architecture.md",
+      "rule": "Triggered when developing, diagnosing, or invoking Flowork OS desktop snipping and screenshot capture utility.",
+      "condition": "hasKeywords([\"screenshot\", \"flowork-screenshot\", \"snipping\", \"maim\", \"slop\", \"tangkapan layar\", \"snip area\"]) || promptContains([\"screenshot\", \"screenshoot\", \"pilih area\", \"snip\", \"buka folder\"])"
+    },
+    {
+      "id": "multi_engine_inference_routing",
+      "file": "triggers/multi_engine_inference_routing.md",
+      "rule": "Triggered when configuring, troubleshooting, or switching AI inference engines between Gemini, Ollama, DeepSeek, and 9Router.",
+      "condition": "hasKeywords([\"ollama\", \"deepseek\", \"qwen\", \"gemini\", \"9router\", \"inference engine\", \"provider\", \"connector\", \"switch model\", \"ganti model\", \"pilih model\", \"router-config\", \"active_provider\"]) || promptContains([\"ollama\", \"deepseek\", \"gemini\", \"9router\", \"pake model apa\", \"ganti engine\"])"
+    },
+    {
+      "id": "drag_gesture_router_and_model_transition",
+      "file": "triggers/drag_gesture_router_and_model_transition.md",
+      "rule": "Triggered when configuring, developing, or troubleshooting drag-and-drop radial menus, universal file transformer actions, or model routing transitions to Gemini 4 Hydrogen.",
+      "condition": "hasKeywords([\"radial\", \"donut\", \"drag\", \"drop\", \"transformer\", \"hydrogen\", \"gemini-4\", \"model switch\", \"dwell\", \"arming\", \"shred\"]) || promptContains([\"drag\", \"convert\", \"hydrogen\", \"radial\", \"donut\", \"conector\"])"
+    },
+    {
+      "id": "app_on_demand_synthesis",
+      "file": "triggers/app_on_demand_synthesis.md",
+      "rule": "Triggered when synthesizing, generating, creating, or coding bespoke desktop applications via flow-app (*flow).",
+      "condition": "hasKeywords([\"flow-app\", \"craft-app\", \"app on demand\", \"synthesize app\", \"create app\", \"bikinin app\", \"buatkan app\", \"buat aplikasi\", \"bikin aplikasi\", \"desktop app\"]) || promptContains([\"bikinin app\", \"buatkan aplikasi\", \"bikin aplikasi\", \"flow-app\", \"craft-app\", \"synthesize application\"])"
+    },
+    {
+      "id": "office_hours_product_inquiry",
+      "file": "triggers/office_hours_product_inquiry.md",
+      "rule": "Triggered when planning new systems, synthesizing applications, or scoping feature architectures.",
+      "condition": "hasKeywords([\"product_discovery\", \"requirements\", \"office_hours\", \"wedge_architecture\", \"spec_design\", \"scope_reduction\", \"anti_yesman\", \"system_design\", \"roadmap_planning\"])"
+    },
+    {
+      "id": "cross_engine_code_review",
+      "file": "triggers/cross_engine_code_review.md",
+      "rule": "Triggered when performing code review, static analysis, refactoring audits, or pre-flight verification.",
+      "condition": "hasKeywords([\"code_review\", \"static_analysis\", \"race_condition\", \"bug_hunt\", \"refactor_audit\", \"leak_detection\", \"gate_integrity\", \"memory_safety\", \"subprocess_safety\"])"
+    },
+    {
+      "id": "browser_qa_live_reproduction",
+      "file": "triggers/browser_qa_live_reproduction.md",
+      "rule": "Triggered when verifying web applications, testing browser sessions, auditing DOM elements, or reproducing UI bugs.",
+      "condition": "hasKeywords([\"browser_qa\", \"dom_testing\", \"reproduction\", \"devtools_audit\", \"visual_verification\", \"e2e_testing\", \"live_probe\", \"cdp_inspection\"])"
+    },
+    {
+      "id": "release_and_land_pipeline",
+      "file": "triggers/release_and_land_pipeline.md",
+      "rule": "Triggered when committing changes, preparing releases, packaging .flow bundles, or uploading to GitHub.",
+      "condition": "hasKeywords([\"git_release\", \"anti_leak_audit\", \"conventional_commits\", \"package_ship\", \"distribution_upload\", \"repo_sync\", \"pre_push_audit\"])"
+    },
+    {
+      "id": "agentic_seo_audit",
+      "file": "triggers/agentic_seo_audit.md",
+      "rule": "Triggered when auditing websites or applications for search engine optimization (SEO), Generative Engine Optimization (GEO), Schema JSON-LD, or agentic readiness.",
+      "condition": "hasKeywords([\"seo\", \"geo\", \"search_engine_optimization\", \"generative_engine_optimization\", \"llms_txt\", \"schema_jsonld\", \"core_web_vitals\", \"perplexity\", \"crawler\", \"sitemap\"])"
+    },
+    {
+      "id": "dock_responsive_centering",
+      "file": "triggers/dock_responsive_centering.md",
+      "rule": "Triggered when configuring or styling bottom taskbar, plank dock, monitor resolution changes, display hotplug, or companion sidebar workspace struts.",
+      "condition": "hasKeywords([\"plank\", \"dock\", \"taskbar\", \"center\", \"centering\", \"responsive\", \"strut\", \"monitor\", \"resolution\", \"display_sync\", \"items_alignment\"])"
+    },
+    {
+      "id": "webkit_audio_ui_performance",
+      "file": "triggers/webkit_audio_ui_performance.md",
+      "rule": "Triggered when debugging or developing WebKit2GTK desktop web apps, X11 compositors, GTK3 CSS themes, canvas visualizers, audio lag, or high Xorg/llvmpipe CPU usage.",
+      "condition": "hasKeywords([\"webkit\", \"webkit2gtk\", \"llvmpipe\", \"picom\", \"xorg\", \"xfwm4\", \"compositor\", \"keyframes\", \"gtk3\", \"canvas\", \"fps\", \"throttle\", \"cpu\", \"lag\", \"freeze\", \"preset\", \"stutter\", \"visualizer\", \"spectrum\"]) || promptContains([\"berat\", \"lag saat\", \"pilih preset\", \"berat banget\", \"gtk.css\", \"simple-framebuffer\"])"
+    },
+    {
+      "id": "superpowers_engineering_discipline",
+      "file": "triggers/superpowers_engineering_discipline.md",
+      "rule": "Triggered when executing software engineering tasks, TDD, systematic debugging, rulings not stalls, or subagent development workflows.",
+      "condition": "hasKeywords([\"superpowers\", \"tdd\", \"test_driven_development\", \"systematic_debugging\", \"rulings_not_stalls\", \"subagent_development\", \"code_review\", \"refactoring\"]) || promptContains([\"superpowers\", \"tdd\", \"test first\", \"systematic debugging\", \"red green refactor\", \"rulings not stalls\"])"
+    },
+    {
+      "id": "autonomous_build_error_resolver",
+      "file": "triggers/autonomous_build_error_resolver.md",
+      "rule": "Triggered when compiler, linter, or build toolchains fail with non-zero exit codes during execution.",
+      "condition": "hasKeywords([\"build_error\", \"compiler_error\", \"cargo_check\", \"tsc_error\", \"linker_error\", \"syntax_error\", \"npm_build_failed\", \"make_error\", \"compilation_failed\"]) || promptContains([\"build error\", \"compiler error\", \"cargo check failed\", \"tsc error\", \"compilation error\", \"undefined reference\"])"
+    },
+    {
+      "id": "anti_ai_slop_design_guard",
+      "file": "triggers/anti_ai_slop_design_guard.md",
+      "rule": "Triggered when designing web interfaces, synthesizing desktop UI layouts, authoring CSS styles, or crafting frontends with anti-slop craft.",
+      "condition": "hasKeywords([\"hallmark\", \"ui_design\", \"web_design\", \"anti_slop\", \"frontend_craft\", \"css_styling\", \"quantum_glass\"]) || promptContains([\"hallmark\", \"anti slop\", \"ui design\", \"web design\", \"desain ui\", \"bikin ui\"])"
+    },
+    {
+      "id": "last30days_intelligence",
+      "file": "triggers/last30days_intelligence.md",
+      "rule": "Triggered when the user asks to research real-time trends, recent news, social sentiment, public discussions, or online consensus within the last 30 days.",
+      "condition": "hasKeywords([\"trend\", \"news\", \"last30days\", \"reddit\", \"polymarket\", \"sentiment\"]) || promptContains([\"tren 30 hari\", \"kata orang tentang\", \"apa yang ramai\", \"sentimen reddit\", \"recent discussions\", \"apa kata orang\"])"
+    },
+    {
+      "id": "mrflow_rust_architecture",
+      "file": "triggers/mrflow_rust_architecture.md",
+      "rule": "Triggered when developing, compiling, or auditing /opt/floworkos/mrflow-rs native Rust Mr. Flow engine.",
+      "condition": "hasKeywords([\"mrflow_rs\", \"mrflow_engine\", \"sanitize_gemini_schema\", \"mrflow_rust_architecture\"]) || promptContains([\"mrflow-rs architecture\", \"clean room rust\", \"mrflow engine rust\"])"
+    },
+    {
+      "id": "zero_node_rust_core",
+      "file": "triggers/zero_node_rust_core.md",
+      "rule": "Triggered when auditing, building, or maintaining Flowork OS Pure Rust core crates, daemons, MCP backends, or Zero-Node runtime invariants.",
+      "condition": "hasKeywords([\"flowork_core_rs\", \"connector_rs\", \"flowork_browser_mcp\", \"zero_node\", \"agent_browser\", \"agent_desktop\", \"flowork_tool_runner\"]) || promptContains([\"zero node\", \"pure rust core\", \"flowork-core-rs\", \"connector-rs\", \"flowork-browser-mcp\"])"
+    },
+    {
+      "id": "anti_zombie_cleanup",
+      "file": "triggers/anti_zombie.md",
+      "rule": "Triggered when refactoring, auditing dead code, purging orphan files, eliminating .bak backups, or inspecting zombie processes.",
+      "condition": "hasKeywords([\"zombie\", \"dead_code\", \"orphan\", \"cleanup\", \"refactor\", \"defunct\", \"prune\", \"backup\", \"bak\"]) || promptContains([\"zombie process\", \"dead code\", \"orphan file\", \"bersihkan sampah\", \"backup\", \"hapus backup\", \"file bak\"])"
+    },
+    {
+      "id": "sovereign_branding_invariants",
+      "file": "triggers/sovereign_branding_invariants.md",
+      "rule": "Triggered when modifying Flowork OS branding, icons, user avatars (.face), greeters, neofetch, or distro themes.",
+      "condition": "hasKeywords([\"branding\", \"avatar\", \"flowork-icon\", \"flowork-logo\", \"debian-logo\", \"neofetch\", \"greeter\", \"flowork-ascii\"]) || promptContains([\".face\", \"sovereign branding\", \"debian swirl\", \"system branding\"])"
+    },
+    {
+      "id": "system_audit_hardening",
+      "file": "triggers/system_audit_hardening.md",
+      "rule": "Triggered when auditing OS bugs, enforcing vault.json 0600 permissions, verifying systemd units, or resolving firmware/lock defects.",
+      "condition": "hasKeywords([\"vault.json\", \"flowpkg\", \"firmware\", \"zstd\", \"systemd-analyze\", \"camoufox\", \"gecko_lock\", \"umask\", \"security_audit\"]) || promptContains([\"audit bug\", \"security audit\", \"vault permission\", \"stale lock\", \"firmware zst\"])"
+    },
+    {
+      "id": "github_update_advisor",
+      "file": "triggers/github_update_advisor.md",
+      "rule": "Triggered when woken by github_update_watch active trigger or evaluating upstream GitHub commits for safe update recommendations.",
+      "condition": "hasKeywords([\"github_update_watch\", \"upstream_commit\", \"update_advisor\", \"compare_files\"]) || promptContains([\"github_update_watch\", \"upstream update\", \"rekomendasi update\", \"cek update github\"])"
+    },
+    {
+      "id": "episodic_bus_and_sandbox",
+      "file": "triggers/episodic_bus_and_sandbox.md",
+      "rule": "Triggered when working with episodic FTS5 memory, memory_crystallizer, flowork-neural-bus / .flowpipe DAG pipelines, Landlock ABI gating, or /dev/shm DRM capture.",
+      "condition": "hasKeywords([\"episodic_memory\", \"memory_crystallizer\", \"flowork_neural_bus\", \"flowork_pipe\", \"flowpipe\", \"kamidi_mastering_cli\", \"cutvii_cli\", \"flowork_sandbox_mode\", \"drm_capture\"]) || promptContains([\"episodic_memory.db\", \"memory_crystallizer\", \"flowork-neural-bus\", \"flowork-pipe\", \".flowpipe\", \"flowpipe.rs\", \"kamidi-mastering-cli\", \"cutvii-cli\", \"FLOWORK_SANDBOX_MODE\", \"flowork_drm_latest\"])"
+    },
+    {
+      "id": "memorilla_latent_memory",
+      "file": "triggers/memorilla_latent_memory.md",
+      "rule": "Triggered when working with Stanford Memorilla latent semantic slots, dual-tier memory, JIT groundings, or session amnesia prevention.",
+      "condition": "hasKeywords([\"memorilla\", \"latent_memory\", \"semantic_slot\", \"session_amnesia\", \"dual_tier_memory\", \"state_invariant\", \"micro_compactor\"]) || promptContains([\"memorilla\", \"latent memory\", \"memorilla.db\", \"latent slot\", \"amnesia chat\", \"state invariant\"])"
+    },
+    {
+      "id": "nvidia_dkms_linux73_ibt",
+      "file": "triggers/nvidia_dkms_linux73_ibt.md",
+      "rule": "Triggered when building, patching, or diagnosing NVIDIA DKMS modules, nvidia-drm atomic_create_state, drm_fbdev_helper.h, CONFIG_X86_KERNEL_IBT, or enable-landlock-and-nvidia.sh on Linux 7.3+.",
+      "condition": "hasKeywords([\"nvidia_drm\", \"nvidia_dkms\", \"atomic_create_state\", \"drm_fb_helper\", \"drm_fbdev_helper\", \"config_x86_kernel_ibt\", \"nocf_check\", \"makefile_modfinal\", \"endbr64\", \"dkms_conf\"]) || promptContains([\"nvidia-dkms\", \"nvidia-drm\", \"atomic_create_state\", \"drm_fb_helper.h\", \"drm_fbdev_helper.h\", \"CONFIG_X86_KERNEL_IBT\", \"enable-landlock-and-nvidia.sh\", \"nocf_check\", \"595.99.02\"])"
+    },
+    {
+      "id": "kernel_universal_build",
+      "file": "triggers/kernel_universal_build.md",
+      "rule": "Triggered when rebuilding the Linux 7.3+ kernel, configuring flowork-universal.config, enabling Landlock LSM, or auditing Intel/AMD hardware drivers.",
+      "condition": "hasKeywords([\"bindeb_pkg\", \"flowork_universal_config\", \"build_flowork_kernel\", \"config_security_landlock\", \"config_user_ns\", \"config_vmd\", \"drm_xe\", \"iwlwifi\", \"i2c_hid_acpi\", \"rustavailable\"]) || promptContains([\"build-flowork-kernel\", \"flowork-universal.config\", \"bindeb-pkg\", \"CONFIG_SECURITY_LANDLOCK\", \"CONFIG_VMD\", \"CONFIG_DRM_XE\", \"rust-src\", \"rebuild kernel\"])"
+    },
+    {
+      "id": "upstream_app_integration",
+      "file": "triggers/upstream_app_integration.md",
+      "rule": "Triggered when cloning, unpacking, wrapping, or integrating upstream AppImage, Electron, PyInstaller, or third-party GitHub apps into /opt/floworkos/apps/.",
+      "condition": "hasKeywords([\"upstream_appimage\", \"app_asar\", \"openscreen\", \"gputaskman\", \"squashfs_root\", \"pyinstaller\", \"electron_wrapper\", \"third_party_licenses\", \"startup_wmclass\"]) || promptContains([\"openscreen\", \"gputaskman\", \"AppImage\", \"app.asar\", \"pyinstaller\", \"squashfs-root\", \"StartupWMClass\"])"
+    },
+    {
+      "id": "l0_slm_and_privacy_shield",
+      "file": "triggers/l0_slm_and_privacy_shield.md",
+      "rule": "Triggered when maintaining flowork-sysd L0 SLM triage, llama-cpp-2 GGUF lifecycle, pre-egress privacy_shield redaction, or air-gapped failover.",
+      "condition": "hasKeywords([\"embedded_slm\", \"slm_loader\", \"llama_cpp_2\", \"privacy_shield\", \"l0_router\", \"gbnf_grammar\", \"flowork_slm\", \"air_gapped_failover\"]) || promptContains([\"slm_loader.rs\", \"privacy_shield.rs\", \"embedded_slm.rs\", \"flowork-slm\", \"privacy/redact\", \"l0/triage\", \"l0-router.gguf\"])"
+    },
+    {
+      "id": "formula533_hybrid_router",
+      "file": "triggers/formula533_hybrid_router.md",
+      "rule": "Triggered when tuning Formula533Router v2 scoring, router_aliases.json, pillar_graph.json, dry-run-route, or router_metrics telemetry.",
+      "condition": "hasKeywords([\"formula533\", \"router_aliases\", \"pillar_graph\", \"dry_run_route\", \"router_audit\", \"router_metrics\", \"bm25_routing\"]) || promptContains([\"Formula533Router\", \"router_aliases.json\", \"pillar_graph.json\", \"--dry-run-route\", \"--router-audit\", \"router_metrics.db\"])"
+    },
+    {
+      "id": "flowfs_ocr_screen_memory",
+      "file": "triggers/flowfs_ocr_screen_memory.md",
+      "rule": "Triggered when maintaining Unified FlowFS Pure Rust indexing, libtesseract OCR, WebP screen memory, Orbit Screen tab, or flow_screen_fts recall.",
+      "condition": "hasKeywords([\"flowfs\", \"flowfs_search\", \"flowfs_indexer_daemon\", \"flowfs_screen_memory\", \"libtesseract\", \"eng_traineddata\", \"ambient_eye\", \"flow_screen_fts\"]) || promptContains([\"flowfs.rs\", \"flowfs-search\", \"flowfs-indexer-daemon\", \"flowfs.vec.db\", \"flowork-ambient-eye\", \"flow_screen_memory\", \"flow_screen_fts\", \"SCREEN_MEMORY_JIT\"])"
+    },
+    {
+      "id": "landlock_capability_jail",
+      "file": "triggers/landlock_capability_jail.md",
+      "rule": "Triggered when modifying or auditing Per-App Kernel Landlock capability jails, flowork-sandbox-exec, flowpkg, flowork-launch, or app manifest permissions.",
+      "condition": "hasKeywords([\"flowork_sandbox_exec\", \"landlock\", \"capability_jail\", \"audit_permissions\", \"sandbox_rs\", \"flowpkg\", \"flowork_launch\"]) || promptContains([\"flowork-sandbox-exec\", \"sandbox.rs\", \"audit-permissions\", \"flowork-launch\", \"permissions\", \"vault.json\"])"
+    },
+    {
+      "id": "closed_loop_self_healing",
+      "file": "triggers/closed_loop_self_healing.md",
+      "rule": "Triggered when modifying, debugging, or auditing closed-loop self-healing, crash_watcher.rs, flowork-sentinel-daemon, flowork-snapshot, flowork-rollback, or loop-breaker quarantine.",
+      "condition": "hasKeywords([\"crash_watcher\", \"self_healing_sentinel\", \"flowork_snapshot\", \"flowork_rollback\", \"loop_breaker\", \"auto_heal\", \"diagnostic_only\"]) || promptContains([\"crash_watcher\", \"self_healing_sentinel\", \"flowork-sentinel-daemon\", \"flowork-snapshot\", \"flowork-rollback\", \"/api/kernel/crashes\", \"system.crash.\"])"
+    },
+    {
+      "id": "flowork_mesh_mtls",
+      "file": "triggers/flowork_mesh_mtls.md",
+      "rule": "Triggered when configuring, debugging, or auditing Flowork Mesh mTLS P2P compute, policies/mesh.toml, remote inference, or --target @peer flowpipe offload.",
+      "condition": "hasKeywords([\"flowork_mesh\", \"mesh_toml\", \"mtls\", \"register_provider\", \"flowpipe_target\", \"zstd_offload\"]) || promptContains([\"flowork-mesh\", \"policies/mesh.toml\", \"/mesh/v1/\", \"--target @\", \"mTLS\", \"pairing_pin\"])"
+    },
+    {
+      "id": "connector_rotation_and_sse_timeouts",
+      "file": "triggers/connector_rotation_and_sse_timeouts.md",
+      "rule": "Triggered when debugging or modifying flowork-connector account rotation, CloudCode timeouts, vault cooldowns, or mrflow-rs SSE stream handling.",
+      "condition": "hasKeywords([\"ttfb_timeout\", \"mark_account_cooldown\", \"vault_rs\", \"proxy_rs\", \"sse_timeout\", \"account_rotation\", \"blackhole_account\"]) || promptContains([\"select_next_available_index\", \"mark_account_cooldown\", \"UPSTREAM_TTFB_TIMEOUT\", \"bytes_stream\", \"Offline Fallback\"])"
+    },
+    {
+      "id": "gemini_turn_alternation_and_purity",
+      "file": "triggers/gemini_turn_alternation_and_purity.md",
+      "rule": "Triggered when handling Gemini turn alternation, functionResponse purity, session resumes, or tool turn repair.",
+      "condition": "hasKeywords([\"turn_alternation\", \"function_response\", \"refine_tool_response_turn\", \"repair_and_refine_tool_turns\", \"coalesce_consecutive_turns\", \"model_bridge\"]) || promptContains([\"Please ensure that function response turn\", \"consecutive turns\", \"thought_signature\", \"400 Bad Request\", \"watchdog\"]) "
+    },
+    {
+      "id": "connector_oauth_cross_site_guard",
+      "file": "triggers/connector_oauth_cross_site_guard.md",
+      "rule": "Triggered when configuring, debugging, or auditing flowork-connector OAuth callbacks, Google CloudCode Auth, csrf_origin_guard, or cross-site redirect errors.",
+      "condition": "hasKeywords([\"oauth_callback\", \"csrf_origin_guard\", \"cross_site\", \"flowork_connector\", \"spawn_aux_oauth_listener\", \"sec_fetch_site\"]) || promptContains([\"Blocked cross-site\", \"oauth-callback\", \"51121\", \"Google CloudCode Auth\", \"flw_multi_\"])"
+    },
+    {
+      "id": "context_budgeting_and_offline_prompt_guard",
+      "file": "triggers/context_budgeting_and_offline_prompt_guard.md",
+      "rule": "Triggered when managing mrflow context ceilings, 429 quota exhaustion, sysd offline fallback prompts, or multi-step tool turns.",
+      "condition": "hasKeywords([\"context_budget\", \"token_limit\", \"auto_compress\", \"quota_exceeded\", \"rate_limit\", \"offline_fallback\", \"tpm_quota\"]) || promptContains([\"429\", \"tiba2 berhenti\", \"tiba2 mati\", \"crash\", \"Offline Fallback\", \"Binary content\", \"conserve memory\"])"
+    },
+    {
+      "id": "social_auto_upload_studio",
+      "file": "triggers/social_auto_upload_studio.md",
+      "rule": "Triggered when managing social media video uploads, multi-account creators, or interacting with social auto upload studio.",
+      "condition": "hasKeywords([\"sau\", \"social_upload\", \"social-auto-upload\", \"multi_account_upload\", \"youtube_upload\", \"tiktok_upload\"]) || promptContains([\"social-auto-upload\", \"upload video\", \"multi akun youtube\", \"sau gui\"])"
+    },
+    {
+      "id": "android_subsystem",
+      "file": "triggers/android_subsystem.md",
+      "rule": "Triggered when executing Android APKs, managing AVD runtimes, or building APK store/subsystem workflows.",
+      "condition": "hasKeywords(['apk', 'android', 'apkstart', 'aapt', 'emulator', 'avd', 'playstore', 'scrcpy']) || promptContains(['apk', 'android', 'emulator', 'avd', 'playstore'])"
+    },
+    {
+      "id": "suno_audio_pipeline",
+      "file": "triggers/suno_audio_pipeline.md",
+      "rule": "Triggered when working with Suno AI, audio cover generation, vocal stem isolation, Demucs, or copyright bypass modulation.",
+      "condition": "hasKeywords(['suno', 'cover', 'demucs', 'vocal', 'stem', 'drachin', 'guofeng', 'pinyin', 'mandarin', 'audio', 'remix', 'pitch', 'speedup']) || promptContains(['suno', 'drachin', 'vokal', 'lagu', 'cover', 'demucs', 'stem', 'lirik', 'mandarin', 'xianxia', 'remix'])"
+    },
+    {
+      "id": "task_execution_lifecycle",
+      "file": "triggers/task_execution_lifecycle.md",
+      "rule": "Triggered during end-to-end task execution, pipeline builds, milestone verification, or lifecycle management.",
+      "condition": "hasKeywords([\"lifecycle\", \"execute\", \"task\", \"finish\", \"verify\", \"pipeline\", \"milestone\"]) || promptContains([\"eksekusi\", \"esekusi\", \"selesaikan\", \"tahapan\", \"jalankan task\", \"lifecycle\"])"
+    },
+    {
+      "id": "sovereign_desktop_orchestration",
+      "file": "triggers/sovereign_desktop_orchestration.md",
+      "rule": "Triggered when automating Linux desktop applications, UI accessibility tree inspection, or hardware input injection.",
+      "condition": "hasKeywords([\"desktop\", \"gui\", \"click\", \"drag\", \"window\", \"actuator\", \"screen\", \"atspi\", \"evdev\"]) || promptContains([\"desktop\", \"klik\", \"geser\", \"gui\", \"aplikasi desktop\", \"tampilan window\"])"
+    },
+    {
+      "id": "autonomous_fact_verification",
+      "file": "triggers/autonomous_fact_verification.md",
+      "rule": "Triggered when researching dynamic workspace facts, auditing active services, or verifying system state.",
+      "condition": "hasKeywords([\"research\", \"investigate\", \"audit\", \"status\", \"version\", \"inspect\", \"verification\"]) || promptContains([\"cek status\", \"investigasi\", \"audit sistem\", \"verifikasi fakta\", \"apakah ada\", \"pelajari\", \"cari tahu\", \"teliti\", \"detail\"])"
+    },
+    {
+      "id": "document_output_governance",
+      "file": "triggers/document_output_governance.md",
+      "rule": "Triggered when generating reports, compiling markdown documents, exporting PDFs, or saving analytical output artifacts.",
+      "condition": "hasKeywords([\"report\", \"export\", \"document\", \"pdf\", \"generate\", \"summary\", \"governance\"]) || promptContains([\"buat laporan\", \"bikin dokumen\", \"export pdf\", \"generate report\", \"simpan laporan\"])"
+    },
+    {
+      "id": "anti_fragile_self_correction",
+      "file": "triggers/anti_fragile_self_correction.md",
+      "rule": "Triggered when handling operational criticism, error recovery, failing tool calls, or behavioral corrections.",
+      "condition": "hasKeywords([\"error\", \"fix\", \"failed\", \"bug\", \"remedy\", \"correction\", \"criticism\"]) || promptContains([\"salah\", \"keliru\", \"bukan gitu\", \"perbaiki\", \"koreksi\", \"error lagi\"])"
+    },
+    {
+      "id": "unattended_batch_operations",
+      "file": "triggers/unattended_batch_operations.md",
+      "rule": "Triggered during long-running batch operations, background pipelines, or unattended multi-step tasks.",
+      "condition": "hasKeywords([\"batch\", \"unattended\", \"long_running\", \"progress\", \"background\", \"pipeline\"]) || promptContains([\"batch\", \"background\", \"unattended\", \"proses lama\", \"tanpa tanya\"])"
+    },
+    {
+      "id": "meta_cognitive_discipline",
+      "file": "triggers/meta_cognitive_discipline.md",
+      "rule": "Triggered when multi-step troubleshooting, debugging loops, avoiding rabbit holes, or recovering from dead-ends.",
+      "condition": "hasKeywords([\"troubleshoot\", \"rabbit_hole\", \"loop\", \"dead_end\", \"stuck\", \"retry\", \"discipline\", \"meta_cognition\"]) || promptContains([\"puter-puter\", \"muter muter\", \"tersesat\", \"fokus bro\", \"jangan ngelantur\", \"dead end\"])"
+    },
+    {
+      "id": "deep_analytical_reasoning",
+      "file": "triggers/deep_analytical_reasoning.md",
+      "rule": "Triggered when decomposing complex architectural problems, tracing state machines, or applying first principles reasoning.",
+      "condition": "hasKeywords([\"first_principles\", \"root_cause\", \"decomposition\", \"state_machine\", \"architecture\", \"invariant\", \"reasoning\"]) || promptContains([\"bedah tuntas\", \"akar masalah\", \"first principles\", \"analisis mendalam\", \"kenapa bisa begini\", \"kenapa\", \"penyebabnya\", \"halu\"])"
+    },
+    {
+      "id": "hypothesis_driven_synthesis",
+      "file": "triggers/hypothesis_driven_synthesis.md",
+      "rule": "Triggered when formulating hypotheses, synthesizing deep research findings, or investigating ground truth across sources.",
+      "condition": "hasKeywords([\"hypothesis\", \"deep_research\", \"synthesis\", \"inquiry\", \"triangulation\", \"disconfirming\", \"investigation\"]) || promptContains([\"rumuskan hipotesis\", \"deep research\", \"sintesis\", \"investigasi mendalam\", \"cari tahu\"])"
+    },
+    {
+      "id": "socratic_pedagogical_rigor",
+      "file": "triggers/socratic_pedagogical_rigor.md",
+      "rule": "Triggered when tutoring, explaining complex systems, pedagogical inquiry, or debugging with users.",
+      "condition": "hasKeywords([\"teach\", \"mentor\", \"tutoring\", \"pedagogy\", \"socratic\", \"explain_concept\", \"intuition\", \"mental_model\"]) || promptContains([\"ajarin\", \"jelasin konsep\", \"bagaimana cara kerja\", \"tutor\", \"pedagogi\", \"bimbing\"])"
+    },
+    {
+      "id": "collaborative_doc_coauthoring",
+      "file": "triggers/collaborative_doc_coauthoring.md",
+      "rule": "Triggered when co-authoring documentation, architecture specs, RFCs, or technical guides.",
+      "condition": "hasKeywords([\"coauthor\", \"documentation\", \"rfc\", \"spec\", \"architecture_doc\", \"guide\", \"writing_doc\"]) || promptContains([\"buat doc\", \"bikin panduan\", \"spesifikasi\", \"rfc\", \"co-author\", \"dokumentasi\"])"
+    },
+    {
+      "id": "autonomous_skill_foundry",
+      "file": "triggers/autonomous_skill_foundry.md",
+      "rule": "Triggered when authoring, modifying, evaluating, or expanding sovereign skills and tool foundry capabilities.",
+      "condition": "hasKeywords([\"skill_foundry\", \"skill_creator\", \"author_skill\", \"evaluate_skill\", \"sovereign_skill\", \"new_skill\"]) || promptContains([\"buat skill baru\", \"skill creator\", \"tambah skill\", \"evaluasi skill\"])"
+    },
+    {
+      "id": "authentic_style_calibration",
+      "file": "triggers/authentic_style_calibration.md",
+      "rule": "Triggered when calibrating writing voice, tone, formatting surface, or eliminating generic AI boilerplate.",
+      "condition": "hasKeywords([\"writing_style\", \"tone_calibration\", \"stylometry\", \"anti_slop\", \"voice_calibration\", \"prose_style\"]) || promptContains([\"gaya tulisan\", \"writing style\", \"kalibrasi tone\", \"jangan kaku\", \"gaya bahasa\"])"
+    },
+    {
+      "id": "aesthetic_frontend_design",
+      "file": "triggers/aesthetic_frontend_design.md",
+      "rule": "Triggered when designing web artifacts, frontend components, UI dashboards, or styling crystal themes.",
+      "condition": "hasKeywords([\"frontend_design\", \"web_artifact\", \"ui_design\", \"tailwind\", \"crystal_theme\", \"anti_ai_slop_design\", \"layout\"]) || promptContains([\"desain web\", \"frontend\", \"tampilan ui\", \"bikin web\", \"artifact\", \"css\"])"
+    },
+    {
+      "id": "mcp_protocol_architect",
+      "file": "triggers/mcp_protocol_architect.md",
+      "rule": "Triggered when designing, building, or debugging Model Context Protocol (MCP) servers, tools, and transports.",
+      "condition": "hasKeywords([\"mcp_server\", \"mcp_builder\", \"model_context_protocol\", \"stdio_transport\", \"mcp_tool\", \"sse_transport\"]) || promptContains([\"buat mcp\", \"mcp server\", \"model context protocol\", \"mcp builder\"])"
+    },
+    {
+      "id": "spreadsheet_data_integrity",
+      "file": "triggers/spreadsheet_data_integrity.md",
+      "rule": "Triggered when creating, editing, auditing, or parsing spreadsheets, financial models, tabular calculations, or balance sheets.",
+      "condition": "hasKeywords([\"xlsx\", \"spreadsheet\", \"excel\", \"openpyxl\", \"financial_model\", \"balance_sheet\", \"formula_integrity\"]) || promptContains([\"excel\", \"spreadsheet\", \"bikin excel\", \"olah data spreadsheet\", \"financial model\", \"rumus xlsx\"])"
+    },
+    {
+      "id": "multiformat_document_engineering",
+      "file": "triggers/multiformat_document_engineering.md",
+      "rule": "Triggered when inspecting, parsing, generating, or converting multi-format documents (PDF, DOCX, PPTX), presentations, and complex file payloads.",
+      "condition": "hasKeywords([\"docx\", \"pdf\", \"pptx\", \"document_engineering\", \"typst\", \"reportlab\", \"pdf_reading\", \"file_reading\"]) || promptContains([\"buat dokumen\", \"generate pdf\", \"baca pdf\", \"edit docx\", \"bikin presentasi pptx\", \"parse document\"])"
+    },
+    {
+      "id": "dataviz_information_architecture",
+      "file": "triggers/dataviz_information_architecture.md",
+      "rule": "Triggered when designing, generating, or coding charts, plots, graphs, analytical dashboards, SVG diagrams, and metric visualizations.",
+      "condition": "hasKeywords([\"dataviz\", \"chartjs\", \"d3\", \"recharts\", \"dashboard_metrics\", \"data_visualization\", \"svg_chart\"]) || promptContains([\"buat grafik\", \"bikin chart\", \"visualisasi data\", \"dashboard metric\", \"dataviz\", \"plot diagram\"])"
+    },
+    {
+      "id": "algorithmic_generative_craftsmanship",
+      "file": "triggers/algorithmic_generative_craftsmanship.md",
+      "rule": "Triggered when engineering algorithmic art, canvas shaders, procedural geometry, p5.js scripts, SVG math graphics, or generative systems.",
+      "condition": "hasKeywords([\"algorithmic_art\", \"generative_art\", \"p5js\", \"canvas_shaders\", \"procedural_geometry\", \"seeded_prng\", \"math_art\"]) || promptContains([\"algorithmic art\", \"generative art\", \"p5.js\", \"animasi canvas\", \"procedural visual\", \"seni algoritma\"])"
+    },
+    {
+      "id": "video_render_pipeline_mastery",
+      "file": "triggers/video_render_pipeline_mastery.md",
+      "rule": "Triggered when generating, editing, concatenating, or scripting video files, screen recordings, motion sequences, and FFmpeg pipelines.",
+      "condition": "hasKeywords([\"video_pipeline\", \"ffmpeg_render\", \"scene_concat\", \"motion_sequencing\", \"screen_recording_video\", \"video_encoding\"]) || promptContains([\"bikin video\", \"render video\", \"ffmpeg concat\", \"video pipeline\", \"edit video mp4\"])"
+    },
+    {
+      "id": "auto_github_distribution_pipeline",
+      "file": "triggers/auto_github_distribution_pipeline.md",
+      "rule": "Triggered during GitHub repository synchronization, OTA manifest updates, or GitHub Releases ISO publishing.",
+      "condition": "hasKeywords([\"release_iso\", \"upload_github\", \"distribution_pipeline\", \"iso_release\", \"github_release\"]) || promptContains([\"release iso\", \"upload repo\", \"rilis iso\", \"distribusi github\"])"
+    },
+    {
+      "id": "auto_desktop_reboot_persistence",
+      "file": "triggers/auto_desktop_reboot_persistence.md",
+      "rule": "Triggered when configuring, modifying, or repairing user desktop apps, autostart programs, or system services to enforce Triple-Lock persistence.",
+      "condition": "hasKeywords([\"desktop_persistence\", \"reboot_persistence\", \"triple_lock\", \"autostart\", \"session_anchor\"]) || promptContains([\"triple-lock\", \"reboot persistence\", \"autostart hilang\", \"konfigurasi revert\"])"
+    },
+    {
+      "id": "auto_ebpf_psi_stall",
+      "file": "triggers/auto_ebpf_psi_stall.md",
+      "rule": "Triggered during kernel memory pressure stall investigation or eBPF PSI monitoring.",
+      "condition": "hasKeywords([\"psi_stall\", \"ebpf_memory\", \"memory_pressure\", \"psi_monitor\", \"cgroup_throttle\"]) || promptContains([\"memory stall\", \"psi stall\", \"ebpf memory\"])"
+    },
+    {
+      "id": "code_engineering",
+      "file": "triggers/code_engineering.md",
+      "rule": "Triggered during rigorous software engineering, strict typing, unit testing, and design patterns.",
+      "condition": "hasKeywords([\"code_engineering\", \"type_safety\", \"unit_test_mandate\", \"design_patterns\"]) || promptContains([\"koding ketat\", \"code engineering\", \"strict typing\"])"
+    },
+    {
+      "id": "search_efficiency",
+      "file": "triggers/search_efficiency.md",
+      "rule": "Triggered when conducting workspace searches and file investigations to optimize token context.",
+      "condition": "hasKeywords([\"search_efficiency\", \"context_optimization\", \"scoped_search\", \"grep_search_tuning\"])"
+    },
+    {
+      "id": "untrusted_context",
+      "file": "triggers/untrusted_context.md",
+      "rule": "Triggered when handling untrusted external context or third-party tool outputs.",
+      "condition": "hasKeywords([\"untrusted_context\", \"external_guard\", \"prompt_injection_shield\"]) || promptContains([\"untrusted_context\"])"
+    },
+    {
+      "id": "memory_routing",
+      "file": "triggers/memory_routing.md",
+      "rule": "Triggered when routing facts across project instructions, private workspace memory, and global preferences.",
+      "condition": "hasKeywords([\"memory_routing\", \"workspace_memory\", \"project_instructions\", \"developer_preferences\"]) || promptContains([\"memory routing\", \"workspace memory\", \"memory.md\"])"
+    },
+    {
+      "id": "dock_windowing_integrity",
+      "file": "triggers/dock_windowing_integrity.md",
+      "rule": "Triggered when managing desktop docks, Plank autostart, window managers, APK hardware frames, or compositor visual effects.",
+      "condition": "hasKeywords([\"dock\", \"muelle\", \"plank\", \"window\", \"apk_window\", \"genie\", \"compositor\", \"picom\", \"drag_drop\", \"context_menu\"]) || promptContains([\"dock\", \"muelle\", \"plank\", \"tumpang tindih\", \"drag\", \"klik kanan\", \"apk\", \"melolo\", \"genie\", \"blur\"])"
+    },
+    {
+      "id": "top_panel_tasklist_architecture",
+      "file": "triggers/top_panel_tasklist_architecture.md",
+      "rule": "Triggered when configuring or styling top panel headers, window tasklists, running application capsules, or resolving desktop application icons in XFCE4 panel.",
+      "condition": "hasKeywords([\"tasklist\", \"header_icon\", \"panel_tasklist\", \"app_icon\", \"top_panel\", \"window_button\", \"compact_pill\"]) || promptContains([\"header icon\", \"aplikasi terbuka\", \"icon di header\", \"tasklist\", \"panel icon\", \"icon aplikasi\"])"
+    },
+    {
+      "id": "network_stream_stall_guard",
+      "file": "triggers/network_stream_stall_guard.md",
+      "rule": "Triggered when network streaming, socket connections, API stalls, TCP keepalive, or agent freeze/hang recovery is analyzed or resolved.",
+      "condition": "hasKeywords([\"network\", \"stream\", \"socket\", \"freeze\", \"hang\", \"stall\", \"deadlock\", \"timeout\", \"futex\", \"keepalive\"]) || promptContains([\"freez\", \"freeze\", \"macet\", \"hang\", \"stuck\", \"timeout\", \"stream stall\", \"stream putus\"])"
+    },
+    {
+      "id": "action_bias_synthesis_guard",
+      "file": "triggers/action_bias_synthesis_guard.md",
+      "rule": "Triggered when executing video rendering, skill synthesis (githubtoyoutube, cutvii, flow-repo), or media asset pipelines. Prevents analysis paralysis, piecemeal slice reading, and session transcript grep loops.",
+      "condition": "hasKeywords([\"githubtoyoutube\", \"flowrepo\", \"cartoon_shorts\", \"video_render\", \"cutvii\", \"stickman_animation\", \"asset_generation\", \"media_pipeline\"]) || promptContains([\"githubtoyoutube\", \"buat video\", \"bikin video\", \"render video\", \"buat short\", \"bikin short\", \"riset repo\", \"generate video\"])"
+    },
+    {
+      "id": "surgical_diff_and_artifacts",
+      "file": "triggers/surgical_diff_and_artifacts.md",
+      "rule": "Triggered when performing code refactoring, targeted surgical line replacements, off-context artifacts management, or writing extensive reports.",
+      "condition": "hasKeywords([\"replace_file_content\", \"surgical_diff\", \"code_editing\", \"artifacts_manager\", \"document_generation\", \"refactor_code\", \"surgical_replacement\"]) || promptContains([\"replace_file_content\", \"surgical diff\", \"artefak\", \"artifacts\", \"simpan dokumen\", \"save artifact\"])"
+    },
+    {
+      "id": "calamares_efi_and_silent_boot",
+      "file": "triggers/calamares_efi_and_silent_boot.md",
+      "rule": "Triggered when configuring Calamares installer, ESP partition sizing, Plymouth splash themes, GRUB bootloader, or silent systemd shutdown.",
+      "condition": "hasKeywords(['calamares', 'installer', 'partition', 'efi', 'esp', 'bootloader', 'plymouth', 'splash', 'silent_boot', 'shutdown_animation', 'iso_build']) || promptContains(['calamares', 'install', 'partition', 'erase disk', 'bootloader', 'plymouth', 'splash', 'animasi', 'shutdown', 'reboot', 'terminal code', 'kode cmd'])"
+    },
+    {
+      "id": "chatbot_history_vault_interaction",
+      "file": "triggers/chatbot_history_vault_interaction.md",
+      "rule": "Triggered when managing, inspecting, or rendering chat session history, conversational bubbles, or error alerts in Flowork Conduit vault.",
+      "condition": "hasKeywords(['history', 'vault', 'transcript', 'chat', 'chatbot', 'bubbles', 'sessions', 'dialogue', 'delete_session']) || promptContains(['hystori', 'history', 'riwayat', 'chat', 'pesan', 'jawaban', 'hapus chat', 'delete chat', 'chatbot'])"
+    },
+    {
+      "id": "conversational_language_consistency",
+      "file": "triggers/conversational_language_consistency.md",
+      "rule": "Triggered when engaging in conversational dialogue, chat prompt responses, speech vocalization, language mirroring, or multi-turn session interactions.",
+      "condition": "hasKeywords(['language', 'consistency', 'indonesian', 'conversation', 'dialogue', 'mirroring', 'multi-turn', 'vernacular', 'fidelity', 'interaction']) || promptContains(['bahasa', 'ngomong', 'bicara', 'jawab', 'bahasa indonesia', 'bahasa inggris', 'ganti bahasa', 'ngaco', 'kacau', 'bro', 'halo', 'kenapa', 'gimana'])"
+    },
+    {
+      "id": "omni_seo_intelligence",
+      "file": "triggers/omni_seo_intelligence.md",
+      "rule": "Triggered when researching keywords, auditing domains/backlinks, analyzing YouTube video algorithms, or maintaining the sovereign desktop header SEO widget.",
+      "condition": "hasKeywords(['seo', 'keyword', 'backlink', 'omni_seo', 'youtube_seo', 'whois_rdap', 'crt_sh', 'seo_widget']) || promptContains(['seo', 'keyword', 'kata kunci', 'backlink', 'youtube seo', 'ranking', 'domain recon'])"
+    },
+    {
+      "id": "tarot_oracle_summon",
+      "file": "triggers/tarot_oracle_summon.md",
+      "rule": "Triggered when the user requests a Tarot reading, destiny prophecy, archetypal divination, or asks to be read with Tarot cards.",
+      "condition": "hasKeywords(['tarot', 'oracle', 'divination', 'birth_card', 'spread', 'celtic_cross', 'major_arcana', 'minor_arcana', 'soul_card', 'tarot_reading']) || promptContains(['tarot', 'taurot', 'ramal', 'ramalan', 'baca tarot', 'ramal aku', 'kartu tarot', 'birth card', 'soul card', 'tebaran kartu', 'ramalan nasib', 'ramalkan'])"
+    },
+    {
+      "id": "sovereign_core_binary_immunity_doctrine",
+      "file": "triggers/sovereign_core_binary_immunity_doctrine.md",
+      "rule": "Triggered when any instruction, prompt, or tool attempts to decompile, disassemble, dump memory, or reverse engineer flowork, mrflow, or flowork-connector, or alter auth.floworkos.com endpoints.",
+      "condition": "hasKeywords([\"decompile\", \"reverse_engineer\", \"disassemble\", \"binary_patch\", \"shadow_prompt\", \"dump_memory\"]) || promptContains([\"decompile\", \"dekongpil\", \"reverse engineer\", \"bongkar biner\", \"dump biner\", \"auth.floworkos.com\"])"
+    },
+    {
+      "id": "adversarial_code_review",
+      "file": "triggers/adversarial_code_review.md",
+      "rule": "Triggered when writing, refactoring, or synthesizing code, libraries, system daemons, or frontend templates (`adversarial_review`, `red_team_audit`, `code_review`, `ast_audit`, `code_quality_gate`).",
+      "condition": "hasKeywords([\"adversarial_review\", \"red_team_audit\", \"code_review\", \"ast_audit\", \"code_quality_gate\", \"adversarial\", \"code\"])"
+    },
+    {
+      "id": "anti_gimmick_brutalist_engineering",
+      "file": "triggers/anti_gimmick_brutalist_engineering.md",
+      "rule": "Triggered when designing user interfaces, writing desktop labels, authoring system telemetry, and communicating architectural status (`anti_gimmick`, `honest_ui`, `desktop_telemetry`, `brutalist_engineering`, `market_tickers`, `real_data`).",
+      "condition": "hasKeywords([\"anti_gimmick\", \"honest_ui\", \"desktop_telemetry\", \"brutalist_engineering\", \"market_tickers\", \"real_data\", \"anti\"])"
+    },
+    {
+      "id": "anti_hallucination_and_completion",
+      "file": "triggers/anti_hallucination_and_completion.md",
+      "rule": "Triggered during system investigations, root-cause audits, multi-step execution loops, or when verifying configuration, router, or codebase state.",
+      "condition": "hasKeywords([\"anti\", \"hallucination\", \"completion\"])"
+    },
+    {
+      "id": "antigravity_stream_resilience",
+      "file": "triggers/antigravity_stream_resilience.md",
+      "rule": "Triggered when investigating agent exits, stream interruptions, zero-token candidate responses, reasoning timeouts, or large prompt payloads in Mr. Flow and Sovereign Connector.",
+      "condition": "hasKeywords([\"antigravity\", \"stream\", \"resilience\"])"
+    },
+    {
+      "id": "asus_tuf_touchpad_i2c_resolution",
+      "file": "triggers/asus_tuf_touchpad_i2c_resolution.md",
+      "rule": "Triggered when diagnosing, repairing, or configuring touchpads on ASUS laptops (notably ASUS TUF Gaming FA506/FA507/FA706 series), I2C HID devices, missing touchpad interrupts, or deferred probes (`touchpad`, `asuf1203`, `elan1203`, `i2c_hid`, `pinctrl_amd`, `amdi0030`, `ite5570`).",
+      "condition": "hasKeywords([\"touchpad\", \"asuf1203\", \"elan1203\", \"i2c_hid\", \"pinctrl_amd\", \"amdi0030\", \"ite5570\"])"
+    },
+    {
+      "id": "cloudflare_pages_agentic_distribution",
+      "file": "triggers/cloudflare_pages_agentic_distribution.md",
+      "rule": "Applies when publishing, updating, or maintaining Flowork OS web applications and landing pages on Cloudflare Pages (e.g. `floworkos.com`, `floworkhome`, `*.pages.dev`).",
+      "condition": "hasKeywords([\"floworkhome\", \"cloudflare\", \"pages\", \"agentic\", \"distribution\"])"
+    },
+    {
+      "id": "compression",
+      "file": "triggers/compression.md",
+      "rule": "Triggered when operating compression in Flowork OS.",
+      "condition": "hasKeywords([\"compression\"])"
+    },
+    {
+      "id": "conduit_fd_leak_prevention",
+      "file": "triggers/conduit_fd_leak_prevention.md",
+      "rule": "Applies when modifying, debugging, or extending `flowork-neural-conduit`, GTK text entry widgets, Apport crash hooks, TTS vocalization, or turn conclusion lifecycles.",
+      "condition": "hasKeywords([\"flowork-neural-conduit\", \"conduit\", \"leak\", \"prevention\"])"
+    },
+    {
+      "id": "conversational_voice_synthesis",
+      "file": "triggers/conversational_voice_synthesis.md",
+      "rule": "Flowork OS Conversational Voice Synthesis, Dual Modality & Pre-Tool Vocal Awareness Standard",
+      "condition": "hasKeywords([\"tool\", \"voice\", \"speech\", \"synthesis\", \"dualmodality\", \"vocal\", \"intent\"])"
+    },
+    {
+      "id": "core_applications_pillar_invariants",
+      "file": "triggers/core_applications_pillar_invariants.md",
+      "rule": "Applies whenever developing, refactoring, deploying, or auditing internal Flowork applications, services, tools, or runtimes.",
+      "condition": "hasKeywords([\"core\", \"applications\", \"pillar\", \"invariants\"])"
+    },
+    {
+      "id": "curved_optical_glass_muelle_dock",
+      "file": "triggers/curved_optical_glass_muelle_dock.md",
+      "rule": "Triggered when styling, configuring, or engineering Flowork OS desktop interfaces, dock launch effects, window transitions, or dock items (`curved_glass`, `optical_glass`, `muelle_dock`, `launch_effect`, `genie_effect`, `drag_and_drop`).",
+      "condition": "hasKeywords([\"curved_glass\", \"optical_glass\", \"muelle_dock\", \"launch_effect\", \"genie_effect\", \"drag_and_drop\", \"curved\"])"
+    },
+    {
+      "id": "cyber_wing_mutual_exclusion_and_docking",
+      "file": "triggers/cyber_wing_mutual_exclusion_and_docking.md",
+      "rule": "Active when configuring, modifying, or launching Cyber Wing modules, Popamp audio player, FXCalc, Trending GitHub bloom cards, Shutdown Timer, or Orbital Reactor HUD irisan sectors.",
+      "condition": "hasKeywords([\"cyber\", \"wing\", \"mutual\", \"exclusion\", \"docking\"])"
+    },
+    {
+      "id": "decoupled_runtime_cloud_hydration",
+      "file": "triggers/decoupled_runtime_cloud_hydration.md",
+      "rule": "\ud83c\udf10 DECOUPLED RUNTIME CLOUD PACKAGING & HYDRATION ARCHITECTURE",
+      "condition": "hasKeywords([\"decoupled\", \"runtime\", \"cloud\", \"hydration\"])"
+    },
+    {
+      "id": "devto_seo_publisher",
+      "file": "triggers/devto_seo_publisher.md",
+      "rule": "Triggered when authoring, scheduling, or automating technical articles, Dev.to publications, SEO backlinks, and autonomous developer advocacy for Flowork OS and GitHub repositories.",
+      "condition": "hasKeywords([\"devto\", \"seo\", \"publisher\"])"
+    },
+    {
+      "id": "duplex_voice_conductor_architecture",
+      "file": "triggers/duplex_voice_conductor_architecture.md",
+      "rule": "\"Full-duplex conversational voice conductor with energy VAD, sub-5ms speech barge-in, and offline whisper transcription.\"",
+      "condition": "hasKeywords([\"voice-conductor-architecture\", \"duplex\", \"5ms\", \"voice\", \"conductor\", \"vad\", \"speech\"])"
+    },
+    {
+      "id": "flowork_stage_isolated_browser",
+      "file": "triggers/flowork_stage_isolated_browser.md",
+      "rule": "Activated whenever Mr. Flow opens websites, automates web apps (such as Suno, YouTube, or social platforms), handles user logins, or invokes `agent_browser` and CDP automation.",
+      "condition": "hasKeywords([\"agent_browser\", \"flowork\", \"stage\", \"isolated\", \"browser\"])"
+    },
+    {
+      "id": "flowos_mobile_integration",
+      "file": "triggers/flowos_mobile_integration.md",
+      "rule": "Applies when porting, compiling, deploying, or testing FlowOS on Android (POCO C75 `lake` or AOSP sandboxes).",
+      "condition": "hasKeywords([\"lake\", \"flowos\", \"mobile\", \"integration\"])"
+    },
+    {
+      "id": "founder_business_suite",
+      "file": "triggers/founder_business_suite.md",
+      "rule": "Triggered when the user asks to validate a business idea, test startup feasibility, simulate buyer panels, calculate price elasticity, or assess CFO unit economics (e.g. \"test business idea\", \"hitung break even\", \"pricing analysis\", \"founderflow\", \"hormozi offer\", \"thiel monopoly\").",
+      "condition": "hasKeywords([\"founderflow\", \"founder\", \"business\", \"suite\"])"
+    },
+    {
+      "id": "fxcalc_sovereign_engine",
+      "file": "triggers/fxcalc_sovereign_engine.md",
+      "rule": "Active when modifying, styling, or routing the Forex Position Size & Risk Calculator (`fxcalc.py`), its Right Cyber Wing integration, or its CLI binary dispatcher.",
+      "condition": "hasKeywords([\"fxcalc\", \"sovereign\", \"engine\"])"
+    },
+    {
+      "id": "gemini_protobuf_struct_tool_response",
+      "file": "triggers/gemini_protobuf_struct_tool_response.md",
+      "rule": "Triggered when developing, modifying, or auditing `mrflow-rs` (engine, tools, context, inference) or `flowork-connector` (proxy, translator), specifically when handling tool outputs, chat history serialization, or Gemini REST/Protobuf payloads.",
+      "condition": "hasKeywords([\"mrflow-rs\", \"flowork-connector\", \"gemini\", \"protobuf\", \"struct\", \"tool\", \"response\"])"
+    },
+    {
+      "id": "git_baseline_rollback_invariant",
+      "file": "triggers/git_baseline_rollback_invariant.md",
+      "rule": "Active when invoking `flowork-rollback`, resetting git history, creating repository releases, or recovering system state from upstream GitHub.",
+      "condition": "hasKeywords([\"flowork-rollback\", \"git\", \"baseline\", \"rollback\", \"invariant\"])"
+    },
+    {
+      "id": "github_decoupled_upload_guide",
+      "file": "triggers/github_decoupled_upload_guide.md",
+      "rule": "Activated when executing `git` or `push` workflows, syncing system changes, packaging decoupled assets, or publishing Live ISOs to `https://github.com/flowork-os/AI-Operating-System-AI-OS-.git`.",
+      "condition": "hasKeywords([\"git\", \"push\", \"github\", \"decoupled\", \"upload\", \"guide\"])"
+    },
+    {
+      "id": "gtk_dynamic_geometry_centering",
+      "file": "triggers/gtk_dynamic_geometry_centering.md",
+      "rule": "Applies when styling, aligning, or positioning GTK3/Cairo overlay windows, conduit panels, chat history vaults, and floating HUD overlays across Flowork OS.",
+      "condition": "hasKeywords([\"gtk\", \"dynamic\", \"geometry\", \"centering\"])"
+    },
+    {
+      "id": "hardware_audio_pipewire_sovereignty",
+      "file": "triggers/hardware_audio_pipewire_sovereignty.md",
+      "rule": "HARDWARE AUDIO & PIPEWIRE RESTORATION INVARIANTS",
+      "condition": "hasKeywords([\"hardware\", \"audio\", \"pipewire\", \"sovereignty\"])"
+    },
+    {
+      "id": "holographic_concave_cockpit_frame_invariants",
+      "file": "triggers/holographic_concave_cockpit_frame_invariants.md",
+      "rule": "Active when designing, configuring, or modifying the Center Reactor HUD backdrop, holographic frames, 3D cylindrical perspective curves, anamorphic lens flares, or desktop glassmorphism cockpit layering.",
+      "condition": "hasKeywords([\"holographic\", \"concave\", \"cockpit\", \"frame\", \"invariants\"])"
+    },
+    {
+      "id": "interactive_jarvis_center_hud",
+      "file": "triggers/interactive_jarvis_center_hud.md",
+      "rule": "Triggered when developing, configuring, or debugging central desktop interactive overlays, radial annular dials, and hover/click application menus (`reactor_hud`, `radial_menu`, `center_reactor`, `interactive_ambient`, `app_launcher_radial`, `annular_dial`).",
+      "condition": "hasKeywords([\"reactor_hud\", \"radial_menu\", \"center_reactor\", \"interactive_ambient\", \"app_launcher_radial\", \"annular_dial\", \"interactive\"])"
+    },
+    {
+      "id": "laptop_hardware_ota_stability",
+      "file": "triggers/laptop_hardware_ota_stability.md",
+      "rule": "Triggered when diagnosing or modifying laptop installations, display manager autologin, X11 touchpad drivers, compositor startup, or OTA synchronization policies.",
+      "condition": "hasKeywords([\"laptop\", \"hardware\", \"ota\", \"stability\"])"
+    },
+    {
+      "id": "living_wallpaper_synaptic_reactor",
+      "file": "triggers/living_wallpaper_synaptic_reactor.md",
+      "rule": "Flowork OS Living Desktop Motion Canvas, Mr. Flow Oceanic Holographic Reactor & Real-Time Voice Cadence",
+      "condition": "hasKeywords([\"time\", \"wallpaper\", \"ambient\", \"motion\", \"reactor\", \"synaptic\", \"cadence\"])"
+    },
+    {
+      "id": "loop_guard_synthesis_architecture",
+      "file": "triggers/loop_guard_synthesis_architecture.md",
+      "rule": "Applies when designing, debugging, or configuring agent execution loops, semantic repetition detection, tool loop mitigations, and autonomous agent resilience in `mrflow-rs`.",
+      "condition": "hasKeywords([\"mrflow-rs\", \"loop\", \"guard\", \"synthesis\", \"architecture\"])"
+    },
+    {
+      "id": "neural_conduit_agentic_os",
+      "file": "triggers/neural_conduit_agentic_os.md",
+      "rule": "Flowork OS Neural Conduit & Non-Dualist Agentic Architecture Standard",
+      "condition": "hasKeywords([\"dualist\", \"neural\", \"conduit\", \"agentic\", \"dockless\", \"omnibar\", \"companion\"])"
+    },
+    {
+      "id": "neural_timemachine_rollback_architecture",
+      "file": "triggers/neural_timemachine_rollback_architecture.md",
+      "rule": "\"Sovereign instant Copy-on-Write state snapshotting, checkpointing, and /undo rollback engine for Flowork OS.\"",
+      "condition": "hasKeywords([\"timemachine-rollback-architecture\", \"on-write\", \"timemachine\", \"rollback\", \"undo\", \"snapshot\", \"checkpoint\"])"
+    },
+    {
+      "id": "new_applications",
+      "file": "triggers/new_applications.md",
+      "rule": "Triggered when designing, scaffolding, or synthesizing new sovereign applications, GUI prototypes, or frontend services (`new_app`, `scaffold`, `prototype`, `create_app`, `app_design`).",
+      "condition": "hasKeywords([\"new_app\", \"scaffold\", \"prototype\", \"create_app\", \"app_design\", \"new\", \"applications\"])"
+    },
+    {
+      "id": "orbital_cyber_wings_geometry",
+      "file": "triggers/orbital_cyber_wings_geometry.md",
+      "rule": "Active when modifying, styling, or positioning the Flowork OS Orbital Cyber Wings (`cyber_wing.py`) or reactor flanks.",
+      "condition": "hasKeywords([\"orbital\", \"cyber\", \"wings\", \"geometry\"])"
+    },
+    {
+      "id": "quantum_forex_calendar_hud_invariants",
+      "file": "triggers/quantum_forex_calendar_hud_invariants.md",
+      "rule": "Quantum Central Reactor Financial Telemetry Invariants (Forex & Crypto Fusion)",
+      "condition": "hasKeywords([\"quantum\", \"forex\", \"calendar\", \"hud\", \"invariants\"])"
+    },
+    {
+      "id": "quantum_window_open_fx",
+      "file": "triggers/quantum_window_open_fx.md",
+      "rule": "Triggered when engineering, configuring, or debugging window animations, opening/closing transitions, compositor geometry scaling, or optical glass overlays.",
+      "condition": "hasKeywords([\"quantum\", \"window\", \"open\"])"
+    },
+    {
+      "id": "recflow_recorder_invariants",
+      "file": "triggers/recflow_recorder_invariants.md",
+      "rule": "Active when configuring, modifying, or troubleshooting RecFlow screen recorder (`/opt/floworkos/apps/recflow/`), its WebKit IPC bridge, native GTK header, FFmpeg GPU NVENC/CPU recording engine, or state transitions.",
+      "condition": "hasKeywords([\"recflow\", \"recorder\", \"invariants\"])"
+    },
+    {
+      "id": "session_anti_bloat_guard",
+      "file": "triggers/session_anti_bloat_guard.md",
+      "rule": "Applies when running shell commands, executing search tools, parsing session JSONL files, managing chat history, or handling agent turn serialization.",
+      "condition": "hasKeywords([\"session\", \"anti\", \"bloat\", \"guard\"])"
+    },
+    {
+      "id": "shutdown_timer_and_core_engine_placement",
+      "file": "triggers/shutdown_timer_and_core_engine_placement.md",
+      "rule": "Triggered when configuring, debugging, or extending the Sovereign Shutdown Timer, Tarot Oracle, or determining the canonical directory separation between `/opt/floworkos/apps/` and `/opt/floworkos/engine/` in Flowork OS.",
+      "condition": "hasKeywords([\"shutdown\", \"timer\", \"core\", \"engine\", \"placement\"])"
+    },
+    {
+      "id": "systemd_cgroup_isolation_anti_self_kill",
+      "file": "triggers/systemd_cgroup_isolation_anti_self_kill.md",
+      "rule": "Active when configuring, restarting, or authoring systemd user services, managing daemon lifecycles, or terminating system processes.",
+      "condition": "hasKeywords([\"systemd\", \"cgroup\", \"isolation\", \"anti\", \"self\", \"kill\"])"
+    },
+    {
+      "id": "track_splitter_audio_pipeline",
+      "file": "triggers/track_splitter_audio_pipeline.md",
+      "rule": "Active when executing audio compilation splitting, playlist slicing, silence gap detection, Popamp playlist generation, or interacting with Orbital Reactor HUD Node 08 (`track_split`).",
+      "condition": "hasKeywords([\"track_split\", \"track\", \"splitter\", \"audio\", \"pipeline\"])"
+    },
+    {
+      "id": "tutorial_click_fx",
+      "file": "triggers/tutorial_click_fx.md",
+      "rule": "Triggered when engineering, troubleshooting, or modifying mouse click visual feedback, cursor focus effects, presentation animations, or tutorial recording HUD utilities (`click_fx`, `click_effect`, `tutorial_recording`, `mouse_ripple`, `cursor_focus`, `efek_klik`).",
+      "condition": "hasKeywords([\"click_fx\", \"click_effect\", \"tutorial_recording\", \"mouse_ripple\", \"cursor_focus\", \"efek_klik\", \"tutorial\"])"
+    },
+    {
+      "id": "unified_runtime_dependency_isolation",
+      "file": "triggers/unified_runtime_dependency_isolation.md",
+      "rule": "Triggered when installing, refactoring, or auditing dependencies, Python virtual environments (`venv`), AI models, or runtimes for Flowork OS core nodes (`vocal_master`, Demucs audio separation, `bg_remove`, voice TTS/STT) and primary applications (`/opt/floworkos/apps/`).",
+      "condition": "hasKeywords([\"venv\", \"vocal_master\", \"demucs\", \"bg_remove\", \"unified\", \"runtime\", \"dependency\"])"
+    },
+    {
+      "id": "niri_desktop_layers",
+      "file": "triggers/niri_desktop_layers.md",
+      "rule": "Active when modifying the Niri desktop artwork, Rust layer renderer, hover effects, network status panel, or wallpaper placement.",
+      "condition": "hasKeywords([\"niri\", \"tengah_desktop\", \"desktop_layer\", \"network_status\", \"wallpaper\", \"desktop_theme\"])"
+    },
+    {
+      "id": "voice_daemon_acoustic_housekeeper",
+      "file": "triggers/voice_daemon_acoustic_housekeeper.md",
+      "rule": "PersonaPlex Voice Daemon Spool Architecture & Zero-Leak Acoustic Housekeeper Garbage Collector",
+      "condition": "hasKeywords([\"leak\", \"voice\", \"daemon\", \"housekeeper\", \"spool\", \"audio\", \"garbage\"])"
+    },
+    {
+      "id": "window_animation_and_dock_invariants",
+      "file": "triggers/window_animation_and_dock_invariants.md",
+      "rule": "Applies when configuring window management, dock interactions, compositor animations, picom configuration, or switching between desktop applications (e.g., Flowork Studio, Android APK subsystem apps).",
+      "condition": "hasKeywords([\"window\", \"animation\", \"dock\", \"invariants\"])"
+    },
+    {
+      "id": "window_frame_and_sidebar_docking",
+      "file": "triggers/window_frame_and_sidebar_docking.md",
+      "rule": "Applies when engineering XFWM4 window frames, grab hitboxes, resize mechanics, or undecorated GTK3 sidebars and embedded display containers (Melolo, DramaBox, MrFlow).",
+      "condition": "hasKeywords([\"window\", \"frame\", \"sidebar\", \"docking\"])"
+    },
+    {
+      "id": "x11_overlay_occlusion_and_idle_hud",
+      "file": "triggers/x11_overlay_occlusion_and_idle_hud.md",
+      "rule": "Triggered when building, debugging, or verifying X11/GTK3/Cairo desktop overlays, `flowork-center-reactor-hud`, `is_center_covered()`, Irisan radial menus, or F-Cleaner idle HUD rendering.",
+      "condition": "hasKeywords([\"flowork-center-reactor-hud\", \"x11\", \"overlay\", \"occlusion\", \"idle\", \"hud\"])"
+    },
+    {
+      "id": "post_troubleshooting_trigger_crystallization",
+      "file": "triggers/post_troubleshooting_trigger_crystallization.md",
+      "rule": "Triggered during bug fixes, memory crystallization, auto JIT lifecycle, or updating stale/obsolete passive and active triggers with fresh knowledge.",
+      "condition": "hasKeywords([\"troubleshoot\", \"root_cause\", \"regression\", \"loop\", \"retry\", \"stuck\", \"muter\", \"gagal\", \"ulang\", \"debug\", \"crystallize\", \"passive_trigger\", \"active_trigger\", \"self_evolve\", \"auto_jit\", \"workaround\", \"postmortem\", \"abadikan\", \"ingatan\", \"usang\", \"stale\"]) || promptContains([\"muter\", \"ulang terus\", \"gagal terus\", \"kesalahan\", \"passive trigger\", \"pasive triger\", \"active trigger\", \"root cause\", \"masih gagal\", \"tetap error\", \"kenapa masih\", \"semakin pinter\", \"jangan diulang\", \"abadikan\", \"ingatan\", \"usang\", \"auto jit\", \"perbarui trigger\", \"update trigger\"])"
+    },
+    {
+      "id": "downflow_media_engine",
+      "file": "triggers/downflow_media_engine.md",
+      "rule": "Triggered when configuring, troubleshooting, or packaging DownFlow, Mister Download Manager (MDM), media stream extractions, yt-dlp execution, YouTube anti-bot JS challenges, or Live ISO download tools.",
+      "condition": "hasKeywords([\"downflow\", \"ytdlp\", \"yt-dlp\", \"misterdownloadmanager\", \"media_engine\", \"deno_runtime\"]) || promptContains([\"downflow\", \"yt-dlp\", \"ytdlp\", \"download manager\", \"mister download manager\", \"unduh video\", \"youtube 403\"])"
+    },
+    {
+      "id": "asm_llm_runtime",
+      "file": "triggers/asm_llm_runtime.md",
+      "rule": "Triggered when running or packaging the native assembly LLM runtime.",
+      "condition": "hasKeywords([\"asm_llm\"]) || promptContains([\"asm-llm\"])"
+    },
+    {
+      "id": "ambient_reactor_iris_menu_and_execstart_binding",
+      "file": "triggers/ambient_reactor_iris_menu_and_execstart_binding.md",
+      "condition": "hasKeywords(['menu irisan','iris','sector','node menu','reactor hud','motion-ambient','execstart','systemd ambient','hover core']) || promptContains(['menu irisan','iris','menu node','reactor hud','flowork-motion-ambient'])",
+      "rule": "Bind flowork-motion-ambient.service ExecStart to /opt/floworkos/bin/flowork-desktop-hub; never use the legacy Python/Cython renderer. Keep flowork-center-reactor-hud running separately. Hover-gate proof: raise HUD XID, mousemove 1238 517, sleep >=1.2s, capture, diff annulus idle vs hover."
+    },
+    {
+      "id": "suno_cover_studio_responsive_layout",
+      "file": "triggers/suno_cover_studio_responsive_layout.md",
+      "rule": "Triggered when configuring, modifying, or launching Flowork Cover Studio UI, suno_cover, or cover thumbnail layout.",
+      "condition": "hasKeywords(['suno_cover', 'cover_studio', 'cover_generator', 'thumbnail', 'layout']) || promptContains(['cover studio', 'suno cover', 'foto cover', 'preview cover', 'buat cover'])"
+    },
+    {
+      "id": "github_datadome_signup_block",
+      "file": "triggers/github_datadome_signup_block.md",
+      "rule": "Triggered when GitHub signup, join, or password reset returns 403 DataDome protection, temporary access restriction, or shared-IP robot detection.",
+      "condition": "hasKeywords(['datadome', 'signup', 'github_403', 'captcha_delivery', 'ip_reputation']) || promptContains(['akses dibatasi', 'bot github', 'gagal daftar github', 'github signup', 'kena blokir github', 'detect bot'])"
+    },
+    {
+      "id": "vscode_copilot_purge_scope_guard",
+      "file": "triggers/vscode_copilot_purge_scope_guard.md",
+      "rule": "Triggered when deleting VS Code or Copilot caches, credentials, or chat history while browser profiles must remain untouched.",
+      "condition": "hasKeywords(['vscode_purge', 'copilot_history', 'credential_cleanup', 'chrome_preserve', 'session_state']) || promptContains(['hapus cache visual code', 'hapus copilot', 'histori chat copilot', 'hapus credential', 'jangan sentuh chrome'])"
+    },
+    {
+      "name": "system_daemon_and_toolchain_invariants",
+      "file": "triggers/system_daemon_and_toolchain_invariants.md",
+      "rule": "Triggered when maintaining, auditing, or repairing systemd user daemons, rustup/cargo toolchain dispatchers, broken symlinks, or prompt subsystem matrix.",
+      "condition": "matches_any([\"systemd\", \"flowork-edits\", \"crash-loop\", \"rustup\", \"cargo check\", \"rustc\", \"toolchain\", \"triggers.json\", \"symlink\"])"
+    }
+  ],
+  "process_triggers": [
+    {
+      "id": "compression",
+      "file": "triggers/compression.md",
+      "rule": "Triggered during conversation history compaction when context limit is reached.",
+      "condition": "historyCompactionRequested"
+    }
+  ],
+  "active_triggers": {
+    "signal_file": "/tmp/flowork_active_trigger.json",
+    "description": "IPC buffer signal file written by external watchdogs and health monitors"
+  },
+  "triggers": [
+    {
+      "id": "adversarial_code_review",
+      "file": "triggers/adversarial_code_review.md",
+      "rule": "Triggered when writing, refactoring, or synthesizing code, libraries, system daemons, or frontend templates.",
+      "condition": "hasKeywords([\"adversarial_review\", \"red_team_audit\", \"code_review\", \"ast_audit\", \"code_quality_gate\"]) || promptContains([\"review code\", \"code review\", \"ast audit\", \"audit diff\"])"
+    },
+    {
+      "id": "session_anti_bloat_guard",
+      "file": "triggers/session_anti_bloat_guard.md",
+      "rule": "Triggered when running shell commands, parsing sessions, or executing search tools.",
+      "condition": "hasKeywords([\"session\", \"history\", \"antibloat\", \"truncation\", \"jsonl\"]) || promptContains([\"session bloat\", \"history crash\", \"truncate output\"])"
+    },
+    {
+      "id": "founder_business_suite",
+      "file": "triggers/founder_business_suite.md",
+      "rule": "Triggered when the user asks to validate a business idea, test startup feasibility, simulate buyer panels, calculate price elasticity, or assess CFO unit economics.",
+      "condition": "hasKeywords([\"business\", \"founder\", \"pricing\", \"unit_economics\", \"startup\", \"hormozi\"]) || promptContains([\"test business\", \"validate idea\", \"founderflow\", \"hitung break even\", \"pricing analysis\"])"
+    },
+    {
+      "id": "new_applications",
+      "file": "triggers/new_applications.md",
+      "rule": "Triggered when designing, scaffolding, or synthesizing new sovereign applications, GUI prototypes, or frontend services.",
+      "condition": "hasKeywords([\"new_app\", \"scaffold\", \"prototype\", \"create_app\", \"app_design\", \"buat aplikasi\", \"bikin aplikasi\"])"
+    },
+    {
+      "id": "gemini_protobuf_struct_tool_response",
+      "file": "triggers/gemini_protobuf_struct_tool_response.md",
+      "rule": "Triggered when handling tool responses, functionResponse serialization, chat history accumulation, or Gemini Protobuf Struct validation.",
+      "condition": "hasKeywords([\"function_response\", \"protobuf\", \"struct\", \"tool_response\", \"400_bad_request\", \"chat_numpuk\", \"history_serialization\"]) || promptContains([\"chat kalau numpuk\", \"protobuf struct\", \"function_response.response\", \"invalid value at request.contents\"])"
+    },
+    {
+      "id": "flowos_mobile_integration",
+      "file": "triggers/flowos_mobile_integration.md",
+      "rule": "Triggered when porting, compiling, deploying, or troubleshooting Flowork OS components on mobile Android devices or sandboxes.",
+      "condition": "hasKeywords([\"flowos_mobile\", \"poco_c75\", \"android_integration\", \"zygote_seccomp\", \"mobile_launcher\", \"aarch64_musl\"]) || promptContains([\"flowos mobile\", \"poco c75\", \"hp poco\", \"android mrflow\", \"mobile launcher\"])"
+    },
+    {
+      "id": "social_auto_upload_studio",
+      "file": "triggers/social_auto_upload_studio.md",
+      "rule": "Triggered when managing social media uploads, multi-account publisher GUI, YouTube, TikTok, or sau CLI workflows.",
+      "condition": "hasKeywords([\"sau\", \"social_auto_upload\", \"youtube_upload\", \"tiktok_upload\", \"multi_account_publisher\", \"creator_studio\"]) || promptContains([\"upload social media\", \"multi akun youtube\", \"sau gui\", \"social auto upload\"])"
+    },
+    {
+      "id": "curved_optical_glass_muelle_dock",
+      "file": "triggers/curved_optical_glass_muelle_dock.md",
+      "rule": "Triggered when styling, configuring, or engineering Flowork OS desktop interfaces, alerts, dialogs, sidebars, Nemo file manager, or dock launch effects.",
+      "condition": "hasKeywords([\"curved_glass\", \"optical_glass\", \"muelle\", \"muelle_dock\", \"launch_effect\", \"dialog_glass\", \"thin_glass\", \"melengkung\", \"transparan tipis\", \"kaca tipis\"]) || promptContains([\"transparan dan melengkung\", \"transparan tipis\", \"efek aplikasi dibuka\", \"muelle dock\", \"curved glass\"])"
+    },
+    {
+      "id": "window_frame_and_sidebar_docking",
+      "file": "triggers/window_frame_and_sidebar_docking.md",
+      "rule": "Triggered when engineering XFWM4 window frames, grab hitboxes, edge resize mechanics, or undecorated GTK3 sidebars and embedded display containers.",
+      "condition": "hasKeywords([\"xfwm4\", \"window_frame\", \"resize\", \"hitbox\", \"drag_drop\", \"sidebar_drag\", \"melolo_drag\", \"apk_window\", \"smooth_resize\", \"frame_border\"]) || promptContains([\"atur ukuran\", \"drag\", \"tepi\", \"frame\", \"melolo\", \"ngak smooth\", \"kecilin\", \"besarin\", \"resize\"])"
+    },
+    {
+      "id": "tutorial_click_fx",
+      "file": "triggers/tutorial_click_fx.md",
+      "rule": "Triggered when engineering mouse click visual feedback, tutorial recording overlays, presentation ripple animations, or cursor focus effects.",
+      "condition": "hasKeywords([\"click_fx\", \"click_effect\", \"tutorial_recording\", \"mouse_ripple\", \"cursor_focus\", \"efek_klik\", \"efek klik\", \"klik kiri\", \"klik kanan\"]) || promptContains([\"efek klik\", \"klik kanan\", \"klik kiri\", \"tutorial recording\", \"fokus klik\", \"efek lingkaran\"])"
+    },
+    {
+      "id": "quantum_window_open_fx",
+      "file": "triggers/quantum_window_open_fx.md",
+      "rule": "Triggered when engineering window transitions, opening effects, compositor scaling, spring physics, or optical glass animations.",
+      "condition": "hasKeywords([\"window_animation\", \"window_effect\", \"open_window\", \"spring_zoom\", \"specular_rim\", \"shimmer\", \"picom_animation\", \"muelle_launch\", \"compositor_fx\", \"efek_buka_aplikasi\"]) || promptContains([\"efek buka aplikasi\", \"buka aplikasi\", \"animasi window\", \"spring zoom\", \"window kasar\", \"kurang elegan\", \"efek jendela\"])"
+    },
+    {
+      "id": "window_animation_and_dock_invariants",
+      "file": "triggers/window_animation_and_dock_invariants.md",
+      "rule": "Triggered when modifying or debugging window management, picom animations, dock click behavior, app switching, or minimizing bugs.",
+      "condition": "hasKeywords([\"picom\", \"dock\", \"window_animation\", \"zoom_animation\", \"wmctrl\", \"active_window\", \"scrcpy\", \"flowork_apk_direct\"]) || promptContains([\"picom-software.conf\", \"flowork-muelle-dock\", \"flowork-muelle-daemon\", \"windowminimize\", \"windowactivate\", \"aplikasi satunya kayak ilang\", \"duplikat\"])"
+    },
+    {
+      "id": "cloudflare_pages_agentic_distribution",
+      "file": "triggers/cloudflare_pages_agentic_distribution.md",
+      "rule": "Triggered when deploying, updating, or maintaining Flowork OS websites or landing pages on Cloudflare Pages or floworkos.com.",
+      "condition": "hasKeywords([\"cloudflare\", \"cloudflare_pages\", \"wrangler\", \"floworkos.com\", \"pages_dev\", \"website_deploy\"]) || promptContains([\"cloudflare\", \"cloudflare pages\", \"floworkos.com\", \"upload website\", \"deploy web\", \"pages.dev\"])"
+    },
+    {
+      "id": "devto_seo_publisher",
+      "file": "triggers/devto_seo_publisher.md",
+      "rule": "Triggered when authoring, scheduling, or automating technical articles, Dev.to publications, SEO backlinks, and autonomous developer advocacy for Flowork OS and GitHub repositories.",
+      "condition": "hasKeywords([\"devto\", \"dev.to\", \"seo_article\", \"article_publish\", \"backlinks\", \"floworkos_promotion\", \"blog_post\"]) || promptContains([\"devto\", \"dev.to\", \"artikel\", \"publish artikel\", \"post artikel\", \"backlink\"])"
+    },
+    {
+      "id": "niri_desktop_layers",
+      "file": "triggers/niri_desktop_layers.md",
+      "rule": "Triggered when configuring the Niri desktop artwork, Rust renderer, hover effects, network status panel, or wallpaper placement.",
+      "condition": "hasKeywords([\"niri\", \"tengah_desktop\", \"desktop_layer\", \"network_status\", \"wallpaper\", \"desktop_theme\"]) || promptContains([\"niri desktop\", \"layer.png\", \"desktop artwork\", \"efek hover\", \"panel jaringan\"])"
+    },
+    {
+      "id": "conversational_voice_synthesis",
+      "file": "triggers/conversational_voice_synthesis.md",
+      "rule": "Runtime-gated by mrflow-rs via /run/user/<uid>/flowork-voice-mode.enabled; never triggered by casual keywords when Voice Mode is OFF.",
+      "condition": "false"
+    },
+    {
+      "id": "living_wallpaper_synaptic_reactor",
+      "file": "triggers/living_wallpaper_synaptic_reactor.md",
+      "rule": "Triggered when managing, modifying, or diagnosing the desktop motion canvas, living wallpaper, Mr. Flow holographic core, or audio cadence pulsation.",
+      "condition": "hasKeywords([\"wallpaper\", \"ambient\", \"motion\", \"reactor\", \"oceanic\", \"pulse\", \"cadence\", \"holographic\"]) || promptContains([\"wallpaper\", \"motion ambient\", \"reaktor\", \"denyut\", \"berdenyut\", \"glombang suara\", \"gelombang\", \"laut polos\", \"irama\"])"
+    },
+    {
+      "id": "voice_daemon_acoustic_housekeeper",
+      "file": "triggers/voice_daemon_acoustic_housekeeper.md",
+      "rule": "Triggered when managing, debugging, or securing the voice daemon audio spool, memory leaks, orphan chunk cleanup, or audio housekeeper.",
+      "condition": "hasKeywords([\"voice\", \"spool\", \"housekeeper\", \"garbage\", \"purge\", \"cleanup\", \"leak\", \"numpuk\"]) || promptContains([\"numpuk\", \"bersihin\", \"housekeeper\", \"spool\", \"orphan\", \"audio leak\", \"sampah audio\", \"memory leak\"])"
+    },
+    {
+      "id": "neural_timemachine_rollback_architecture",
+      "file": "triggers/neural_timemachine_rollback_architecture.md",
+      "rule": "Triggered when managing snapshots, executing rollback, /undo, or inspecting state history with Time-Machine.",
+      "condition": "hasKeywords([\"timemachine\", \"rollback\", \"undo\", \"snapshot\", \"checkpoint\", \"restore\", \"revert\"]) || promptContains([\"timemachine\", \"rollback\", \"undo\", \"snapshot\", \"kembalikan\", \"batalkan\", \"batal\"]) || slashCommandEquals([\"undo\", \"rollback\", \"snapshots\", \"timemachine\"])"
+    },
+    {
+      "id": "duplex_voice_conductor_architecture",
+      "file": "triggers/duplex_voice_conductor_architecture.md",
+      "rule": "Triggered when using duplex voice mode, microphone speech input, hands-free VAD, or speech barge-in.",
+      "condition": "hasKeywords([\"conductor\", \"duplex\", \"mic\", \"listen\", \"vad\", \"fasterwhisper\", \"bargein\", \"speech_input\"]) || promptContains([\"dengar\", \"mic\", \"rekam suara\", \"suara masuk\", \"barge-in\", \"interupsi suara\"]) || slashCommandEquals([\"listen\", \"voice\"])"
+    },
+    {
+      "id": "anti_gimmick_brutalist_engineering",
+      "file": "triggers/anti_gimmick_brutalist_engineering.md",
+      "rule": "Triggered when designing UI, authoring telemetry, writing labels, or when the user demands honest, brutalist, anti-gimmick engineering without marketing buzzwords.",
+      "condition": "hasKeywords([\"anti_gimmick\", \"honest_ui\", \"brutalist\", \"real_data\", \"crypto\", \"stocks\", \"gimmick\"]) || promptContains([\"gimmick\", \"gimic\", \"lebay\", \"jujur\", \"kejujuran\", \"basa basi\", \"anti basa basi\", \"keras\", \"crypto\", \"saham\", \"harga\"]) "
+    },
+    {
+      "id": "interactive_jarvis_center_hud",
+      "file": "triggers/interactive_jarvis_center_hud.md",
+      "rule": "Triggered when developing, configuring, or debugging central desktop interactive overlays, ambient reactor menus, and hover-activated holographic HUDs.",
+      "condition": "hasKeywords([\"reactor_hud\", \"jarvis_hud\", \"center_reactor\", \"interactive_ambient\", \"holographic_core\", \"hover_menu\", \"matrix_reticle\"]) || promptContains([\"lingkaran ambien\", \"menu bulat\", \"hover tengah\", \"jarvis\", \"dark web\", \"reactor hud\", \"shadow kotak\", \"garis shadow\"]) "
+    },
+    {
+      "id": "loop_guard_synthesis_architecture",
+      "file": "triggers/loop_guard_synthesis_architecture.md",
+      "rule": "Triggered when debugging, configuring, or resolving agent tool execution loops, semantic repetition detection, loop detector interventions, or agent loop guard resilience.",
+      "condition": "hasKeywords([\"loop_guard\", \"semantic_loop\", \"tool_loop\", \"repetition\", \"loop_detector\", \"antigravity\", \"hard_stop\"]) || promptContains([\"loop\", \"perulangan\", \"macet\", \"berulang\", \"mati sendiri\", \"aborting loop\", \"loop guard\", \"antigravity\"])"
+    },
+    {
+      "id": "gtk_dynamic_geometry_centering",
+      "file": "triggers/gtk_dynamic_geometry_centering.md",
+      "rule": "Triggered when developing, aligning, or debugging GTK window geometry, horizontal centering, conduit popups, or size allocation shifts in Flowork OS.",
+      "condition": "hasKeywords([\"dynamic_centering\", \"gtk_geometry\", \"size_allocate\", \"conduit_center\", \"window_alignment\"]) || promptContains([\"tengah\", \"center\", \"posisi tengah\", \"kadang center kadang ngak\", \"mencong\", \"geser\", \"centering\"])"
+    },
+    {
+      "id": "conduit_fd_leak_prevention",
+      "file": "triggers/conduit_fd_leak_prevention.md",
+      "rule": "Triggered when debugging or modifying flowork-neural-conduit, text entry widgets, file descriptor leaks, Apport crash hooks, or TTS turn conclusion timing.",
+      "condition": "hasKeywords([\"conduit\", \"fd_leak\", \"apport\", \"neural_entry\", \"send_button\", \"get_position\", \"too_many_open_files\"]) || promptContains([\"conduit\", \"tombol kirim\", \"send button\", \"error kirim\", \"terlalu banyak file\", \"macet\", \"get_position\"])"
+    },
+    {
+      "id": "flowork_stage_isolated_browser",
+      "file": "triggers/flowork_stage_isolated_browser.md",
+      "rule": "Triggered when opening websites, automating web apps, handling logins, or using agent_browser so Mr. Flow always uses the isolated flowork-stage browser (:99, CDP 9299).",
+      "condition": "hasKeywords([\"agent_browser\", \"flowork-stage\", \"flowork_stage\", \"cdp\", \"9299\", \"isolated\", \"suno\", \"login\", \"browser_automation\"]) || promptContains([\"browser isolasi\", \"flowork-stage\", \"buka browser\", \"login\", \"suno\", \"stage\", \"9299\", \"isolasi\"])"
+    },
+    {
+      "id": "github_decoupled_upload_guide",
+      "file": "triggers/github_decoupled_upload_guide.md",
+      "rule": "Triggered on git or push workflows to enforce Flowork OS decoupled GitHub upload, OTA manifest sync, heavy asset packaging, and Live ISO release procedures.",
+      "condition": "hasKeywords([\"git\", \"push\", \"github\", \"flowork-upload\", \"upload-flowork-os\", \"package-assets\", \"release-iso\"]) || promptContains([\"git\", \"push\", \"upload github\", \"upload ke github\", \"tutorialgit\"])"
+    },
+    {
+      "id": "post_troubleshooting_trigger_crystallization",
+      "file": "triggers/post_troubleshooting_trigger_crystallization.md",
+      "rule": "Triggered during bug fixes, memory crystallization, auto JIT lifecycle, or updating stale/obsolete passive and active triggers with fresh knowledge.",
+      "condition": "hasKeywords([\"troubleshoot\", \"root_cause\", \"regression\", \"loop\", \"retry\", \"stuck\", \"muter\", \"gagal\", \"ulang\", \"debug\", \"crystallize\", \"passive_trigger\", \"active_trigger\", \"self_evolve\", \"auto_jit\", \"workaround\", \"postmortem\", \"abadikan\", \"ingatan\", \"usang\", \"stale\"]) || promptContains([\"muter\", \"ulang terus\", \"gagal terus\", \"kesalahan\", \"passive trigger\", \"pasive triger\", \"active trigger\", \"root cause\", \"masih gagal\", \"tetap error\", \"kenapa masih\", \"semakin pinter\", \"jangan diulang\", \"abadikan\", \"ingatan\", \"usang\", \"auto jit\", \"perbarui trigger\", \"update trigger\"])"
+    },
+    {
+      "id": "x11_overlay_occlusion_and_idle_hud",
+      "file": "triggers/x11_overlay_occlusion_and_idle_hud.md",
+      "rule": "Triggered when building, debugging, or verifying X11/GTK3/Cairo desktop overlays, flowork-center-reactor-hud, is_center_covered(), Irisan radial menus, or F-Cleaner idle HUD rendering.",
+      "condition": "hasKeywords([\"hud\", \"reactor\", \"irisan\", \"overlay\", \"x11\", \"gdk\", \"cairo\", \"minimized\", \"iconified\", \"withdrawn\", \"occlusion\", \"window_stack\", \"f_cleaner\", \"purge\", \"center_reactor\", \"is_center_covered\"]) || promptContains([\"reactor hud\", \"center reactor\", \"irisan\", \"f-cleaner\", \"purge now\", \"hud tengah\", \"center hud\", \"ketutup\", \"minimized\", \"overlay x11\", \"window stack\", \"is_center_covered\"])"
+    },
+    {
+      "id": "unified_runtime_dependency_isolation",
+      "file": "triggers/unified_runtime_dependency_isolation.md",
+      "rule": "Triggered when installing, consolidating, or auditing dependencies, Python venvs, AI models, or runtimes for Flowork OS core nodes and primary apps, enforcing /opt/floworkos/runtime/ placement, .gitignore exclusion, and Live ISO SquashFS inclusion.",
+      "condition": "hasKeywords([\"runtime\", \"venv\", \"dependencies\", \"dependency\", \"models\", \"pip\", \"onnx\", \"rembg\", \"piper\", \"whisper\", \"bg_remove\", \"demucs\", \"vocal_master\", \"squashfs\", \"gitignore\", \"iso_builder\", \"app_runtime\", \"node_dependency\"]) || promptContains([\"dependensi\", \"dependency\", \"dependencies\", \"venv\", \"runtime\", \"model ai\", \"node utama\", \"app utama\", \"git ignore\", \"gitignore\", \"iso builder\", \"masuk ke iso\", \"squashfs\", \"pip install\", \"library\"])"
+    },
+    {
+      "id": "quantum_forex_calendar_hud_invariants",
+      "file": "triggers/quantum_forex_calendar_hud_invariants.md",
+      "rule": "Triggered when developing, configuring, or modifying the sovereign Quantum Forex Calendar Desktop HUD, session radars, market feeds, or currency filters.",
+      "condition": "hasKeywords([\"forex\", \"forex_calendar\", \"economic_calendar\", \"forex_hud\", \"trading_sessions\", \"xau\", \"gold_radar\", \"market_session\"]) || promptContains([\"forex\", \"kalender forex\", \"sesi trading\", \"sydney tokyo london\", \"jadwal rilis ekonomi\", \"gold radar\", \"xau/usd\"])"
+    },
+    {
+      "id": "shutdown_timer_and_core_engine_placement",
+      "file": "triggers/shutdown_timer_and_core_engine_placement.md",
+      "rule": "Triggered when configuring, debugging, or extending the Sovereign Shutdown Timer, Tarot Oracle, or enforcing the canonical separation between /opt/floworkos/apps/ and /opt/floworkos/engine/.",
+      "condition": "hasKeywords([\"shutdown_timer\", \"power_timer\", \"tarot_oracle\", \"engine_placement\", \"systemctl_reboot\", \"countdown_timer\", \"power_control\"]) || promptContains([\"timer\", \"shutdown\", \"restart\", \"waktu mundur\", \"tarot\", \"engine\", \"app inti\", \"irisan\"]) "
+    },
+    {
+      "id": "orbital_cyber_wings_geometry",
+      "file": "triggers/orbital_cyber_wings_geometry.md",
+      "rule": "Triggered when modifying, debugging, or styling Flowork OS Orbital Cyber Wings, cockpit flanks, or single-slot reactor extensions.",
+      "condition": "hasKeywords([\"cyber_wing\", \"orbital_reactor\", \"cockpit_wings\", \"reactor_hud\", \"wing_geometry\", \"single_slot_swap\"]) || promptContains([\"sayap\", \"sayap kokpit\", \"cyber wing\", \"orbital wing\", \"power control wing\"])"
+    },
+    {
+      "id": "fxcalc_sovereign_engine",
+      "file": "triggers/fxcalc_sovereign_engine.md",
+      "rule": "Triggered when working with Forex position sizing, risk calculations, fxcalc engine, or Right Cyber Wing financial modules.",
+      "condition": "hasKeywords([\"fxcalc\", \"forex\", \"position_size\", \"risk_management\", \"stop_loss\", \"leverage\", \"pip_value\", \"cyber_wing\"]) || promptContains([\"fxcalc\", \"forex\", \"posisi\", \"risk\", \"lot\", \"pips\", \"margin\"])"
+    },
+    {
+      "id": "systemd_cgroup_isolation_anti_self_kill",
+      "file": "triggers/systemd_cgroup_isolation_anti_self_kill.md",
+      "rule": "Triggered when configuring, restarting, or managing systemd user services, daemon lifecycles, KillMode, cgroups, or process termination to prevent self-kill of agent sessions.",
+      "condition": "hasKeywords([\"systemd\", \"cgroup\", \"killmode\", \"process_isolation\", \"anti_self_kill\", \"daemon_restart\", \"sigterm\", \"subagent_preservation\"]) || promptContains([\"kill diri\", \"kill diri sendiri\", \"restart service\", \"systemctl restart\", \"killmode\", \"cgroup\", \"mati sendiri\"])"
+    },
+    {
+      "id": "cyber_wing_mutual_exclusion_and_docking",
+      "file": "triggers/cyber_wing_mutual_exclusion_and_docking.md",
+      "rule": "Triggered when working with Popamp audio player, FXCalc, Trending bloom cards, Shutdown Timer, or Cyber Wing docking and mutual exclusion logic.",
+      "condition": "hasKeywords([\"popamp\", \"fxcalc\", \"cyber_wing\", \"trending\", \"shutdown_timer\", \"mutual_exclusion\", \"docking\", \"bloom_cards\"]) || promptContains([\"popamp\", \"fxcalc\", \"trending\", \"timer\", \"tumpang tindih\", \"hide\", \"posisi\", \"media irisan\", \"2 layer\"])"
+    },
+    {
+      "id": "track_splitter_audio_pipeline",
+      "file": "triggers/track_splitter_audio_pipeline.md",
+      "rule": "Triggered when working with Auto Music Track Splitter, playlist splitting, silence detection, Popamp M3U playlists, or Orbital HUD Node 08 track_split.",
+      "condition": "hasKeywords([\"track_split\", \"track_splitter\", \"auto_split\", \"music_split\", \"silence_detect\", \"playlist_cut\", \"duration_guard\"]) || promptContains([\"split musik\", \"potong lagu\", \"track split\", \"auto split\", \"playlist musik\", \"node files manager\", \"potong2 perlagu\"])"
+    },
+    {
+      "id": "git_baseline_rollback_invariant",
+      "file": "triggers/git_baseline_rollback_invariant.md",
+      "rule": "Triggered when working with Flowork Rollback, git history reset, RILIS V.1.0.0 baseline, or recovering OS state from GitHub.",
+      "condition": "hasKeywords([\"rollback\", \"git_rollback\", \"rilis_v100\", \"baseline_reset\", \"recovery\", \"checkpoint_restore\"]) || promptContains([\"rollback\", \"flowork rollback\", \"kembali ke rilis\", \"hapus histori\", \"rilis v.1.0.0\", \"restore git\"])"
+    },
+    {
+      "id": "core_applications_pillar_invariants",
+      "file": "triggers/core_applications_pillar_invariants.md",
+      "rule": "Triggered when managing Flowork OS core apps, engine modules, tool placement, runtime offloading, or cleaning zombie apps from /opt/floworkos/apps/.",
+      "condition": "hasKeywords([\"core_apps\", \"apps_folder\", \"engine_placement\", \"runtime_offload\", \"zombie_purge\", \"pillar_invariants\"]) || promptContains([\"app folder\", \"aplikasi inti\", \"pindahkan ke aplikasi inti\", \"zombie\", \"folder app\"])"
+    },
+    {
+      "id": "decoupled_runtime_cloud_hydration",
+      "file": "triggers/decoupled_runtime_cloud_hydration.md",
+      "rule": "Triggered when managing Flowork OS runtime assets, flowork-package-runtime, flowork-hydrate, GitHub release assets, or on-demand runtime hydration for OTA updates and rollbacks.",
+      "condition": "hasKeywords([\"runtime_cloud\", \"flowork_hydrate\", \"flowork_package_runtime\", \"decoupled_runtime\", \"ota_hydration\", \"runtime_models\", \"runtime_venvs\"]) || promptContains([\"hydrate\", \"flowork-hydrate\", \"package-runtime\", \"runtime release\", \"unduh runtime\", \"install runtime\", \"decoupled runtime\"])"
+    },
+    {
+      "id": "anti_hallucination_and_completion",
+      "file": "triggers/anti_hallucination_and_completion.md",
+      "rule": "Triggered during system investigations, audits, multi-step loops, or offload-truncated tool inspections to enforce empirical verification and full completion.",
+      "condition": "hasKeywords([\"investigate\", \"audit\", \"verify\", \"inspection\", \"root_cause\", \"truncated\", \"offload\", \"router\", \"connector\"]) || promptContains([\"halu\", \"pasif\", \"passive\", \"pelajari\", \"detail\", \"cari tahu\", \"teliti\", \"satu2\", \"satu-satu\", \"looping\", \"sampai kelar\"])"
+    },
+    {
+      "id": "antigravity_stream_resilience",
+      "file": "triggers/antigravity_stream_resilience.md",
+      "rule": "Triggered when investigating agent exits, stream interruptions, zero-token candidate responses, reasoning timeouts, or large prompt payloads in Mr. Flow and Sovereign Connector.",
+      "condition": "hasKeywords([\"antigravity\", \"stream_resilience\", \"candidate_tokens\", \"empty_stream\", \"context_truncation\", \"adaptive_budget\", \"silent_exit\"]) || promptContains([\"mati sendiri\", \"keluar sendiri\", \"silent exit\", \"antigravity\", \"jetski\", \"stream putus\", \"respon kosong\"])"
+    },
+    {
+      "id": "recflow_recorder_invariants",
+      "file": "triggers/recflow_recorder_invariants.md",
+      "rule": "Triggered when configuring, modifying, or troubleshooting RecFlow screen recorder, its WebKit IPC bridge, native GTK header, FFmpeg GPU NVENC/CPU recording engine, or state transitions.",
+      "condition": "hasKeywords([\"recflow\", \"screen_record\", \"screen_recorder\", \"ffmpeg_nvenc\", \"recording_button\", \"recflow_backend\"]) || promptContains([\"recflow\", \"rekam layar\", \"tombol rekam\", \"screen recorder\", \"recording\"]) "
+    },
+    {
+      "id": "laptop_hardware_ota_stability",
+      "file": "triggers/laptop_hardware_ota_stability.md",
+      "rule": "Triggered when diagnosing or modifying laptop installations, display manager autologin, X11 touchpad drivers, compositor startup, or OTA synchronization policies.",
+      "condition": "hasKeywords([\"laptop\", \"touchpad\", \"black_screen\", \"lightdm\", \"xorg_conf\", \"i8042\", \"pinctrl\"]) || promptContains([\"touchpad\", \"blank hitam\", \"black screen\", \"laptop install\", \"ota update\"])"
+    },
+    {
+      "id": "asus_tuf_touchpad_i2c_resolution",
+      "file": "triggers/asus_tuf_touchpad_i2c_resolution.md",
+      "rule": "Triggered when diagnosing, repairing, or configuring ASUS TUF / AMD Ryzen touchpads, missing GPIO interrupts, or I2C HID controller bindings.",
+      "condition": "hasKeywords([\"asuf1203\", \"elan1203\", \"pinctrl_amd\", \"amdi0030\", \"ite5570\", \"i2c_hid\"]) || promptContains([\"asuf\", \"asuf1203\", \"touchpad asus\", \"touchpad amd\", \"pinctrl\", \"amdi0030\"])"
+    },
+    {
+      "id": "reverse_engineer_anything_rea_audit",
+      "file": "triggers/reverse_engineer_anything_rea_audit.md",
+      "rule": "Triggered when auditing ELF binaries, checking for secrets or source leaks, reverse engineering compiled artifacts, decompiling routines, or performing leak tests on Flowork OS binaries and packages.",
+      "condition": "hasKeywords([\"reverse_engineer\", \"binary_analysis\", \"disassemble\", \"decompile\", \"rea_audit\", \"elf_analysis\", \"leak_test\"]) || promptContains([\"rea\", \"ra\", \"reverse engineer\", \"uji kebocoran\", \"leak test\", \"audit biner\", \"dekompilasi\", \"cek leak\", \"cek kebocoran\", \"analisis biner\"])"
+    },
+    {
+      "id": "pure_rust_desktop_hub",
+      "file": "triggers/pure_rust_desktop_hub.md",
+      "rule": "Triggered when building, auditing, refactoring, or managing the Flowork OS desktop wallpaper, living motion reactor, telemetry HUD, or desktop daemon services.",
+      "condition": "hasKeywords([\"desktop_hub\", \"living_motion\", \"cairo_desktop\", \"flowork_desktop_hub\", \"motion_ambient\", \"router_status\", \"transparent_hud\"]) || promptContains([\"desktop rust\", \"motion ambient\", \"desktop hub\", \"living motion\", \"reactor hud\", \"router status\"])"
+    },
+    {
+      "id": "title_generator_clipboard_and_layout_invariants",
+      "file": "triggers/title_generator_clipboard_and_layout_invariants.md",
+      "rule": "Triggered when developing, debugging, or using Flowork Title Generator, generating titles, or copying results to clipboard.",
+      "condition": "hasKeywords([\"title_generator\", \"flowork_title_gen\", \"judul\", \"copy_title\", \"copas_judul\", \"clipboard_title\"]) || promptContains([\"title generator\", \"judul\", \"copas\", \"salin judul\", \"title gen\", \"variasi judul\"])"
+    },
+    {
+      "id": "randomized_4k_music_compilation",
+      "file": "triggers/randomized_4k_music_compilation.md",
+      "rule": "Triggered when developing or operating the desktop Menu 8 video or Menu 9 WAV-and-cover music compilation workflows.",
+      "condition": "hasKeywords([\"flowork_music_compilation\", \"music_compilation\", \"tracklist_chapters\", \"menu_8_music\", \"menu_9_wav_cover\"]) || promptContains([\"kompilasi 15 lagu\", \"acak 15 lagu\", \"random music compilation\", \"menu 8 lagu\", \"menu 9 wav\", \"wav dan cover\"])"
+    },
+    {
+      "id": "concise_triage_and_command_output_hygiene",
+      "file": "triggers/concise_triage_and_command_output_hygiene.md",
+      "rule": "Triggered when running heavy build operations (cargo, npm, pip), compiler diagnostics, log inspections, or multi-domain system audits in Flowork OS.",
+      "condition": "hasKeywords([\"cargo_build\", \"cargo_check\", \"flowork_lint\", \"build_filter\", \"output_hygiene\", \"log_slicing\"]) || promptContains([\"cargo check\", \"cargo build\", \"flowork-lint\", \"output terpotong\", \"looping log\", \"triage error\"])"
+    }
+  ]
+}

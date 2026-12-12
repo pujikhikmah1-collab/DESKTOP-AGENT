@@ -1,0 +1,34 @@
+{
+  "id": "recflow",
+  "name": "RecFlow",
+  "description": "Sovereign Ultra-HD GPU Screen & Audio Recorder",
+  "icon": "🎥",
+  "category": "AudioVideo",
+  "version": "1.0.0",
+  "window": {
+    "title": "RecFlow",
+    "width": 920,
+    "height": 640,
+    "resizable": true,
+    "decorations": false
+  },
+  "permissions": {
+    "profile": "unrestricted_trusted",
+    "allow_network": false,
+    "ipc_neural_bus": true,
+    "bus_topics_allow": [
+      "app.status"
+    ],
+    "read_paths": [
+      "~/Videos"
+    ],
+    "write_paths": [
+      "~/.flowork/data/recflow",
+      "~/Videos"
+    ]
+  },
+  "entry": {
+    "runner": "/opt/floworkos/apps/recflow/bin/app.py",
+    "ui": "/opt/floworkos/apps/recflow/ui/index.html"
+  }
+}

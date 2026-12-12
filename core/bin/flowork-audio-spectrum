@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""
+Flowork High-Fidelity Acoustic Spectrum Daemon
+Real-time 32-band ISO logarithmic studio spectrum analyzer.
+Directly captures PulseAudio/PipeWire sink monitor & microphone at 48000 Hz.
+Outputs high-dynamic-range pitch-accurate spectrum data to /dev/shm/flowork-audio-spectrum.json.
+"""
+
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import numpy as np
+
+SHM_PATH = "/dev/shm/flowork-audio-spectrum.json"
+SHM_TMP_PATH = "/dev/shm/flowork-audio-spectrum.tmp"
+SAMPLE_RATE = 48000
+CHUNK_SIZE = 1024  # 1024 samples ~ 21.3ms per chunk (47 FPS studio responsiveness)
+NUM_BANDS = 32
+
+# ISO 32 logarithmic center frequencies (Hz) across full 20Hz - 20,000Hz audible human spectrum
+ISO_FREQS = [
+    25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800,
+    1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500,
+    14000, 16000, 18000, 20000
+]
+
+
+class AudioSpectrumEngine:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.sink_buffer = None
+        self.mic_buffer = None
+        self.sink_time = 0.0
+        self.mic_time = 0.0
+        self.current_sink_device = None
+        self.sink_proc = None
+        self.mic_proc = None
+        self.running = True
+
+        # Precompute FFT frequency bin edges and ISO 226 loudness equalization weights
+        fft_freqs = np.fft.rfftfreq(CHUNK_SIZE, 1.0 / SAMPLE_RATE)
+        self.band_slices = []
+        self.equalization_weights = []
+
+        for i in range(NUM_BANDS):
+            fc = ISO_FREQS[i]
+            if i == 0:
+                f_low = 18.0
+                f_high = (ISO_FREQS[0] * ISO_FREQS[1]) ** 0.5
+            elif i == NUM_BANDS - 1:
+                f_low = (ISO_FREQS[-2] * ISO_FREQS[-1]) ** 0.5
+                f_high = 22000.0
+            else:
+                f_low = (ISO_FREQS[i - 1] * ISO_FREQS[i]) ** 0.5
+                f_high = (ISO_FREQS[i] * ISO_FREQS[i + 1]) ** 0.5
+
+            idx_low = int(np.searchsorted(fft_freqs, f_low))
+            idx_high = int(np.searchsorted(fft_freqs, f_high))
+            if idx_high <= idx_low:
+                idx_high = idx_low + 1
+            self.band_slices.append((idx_low, idx_high))
+
+            # Acoustic perceptual weighting
+            if fc < 100:
+                weight = 1.35
+            elif fc < 350:
+                weight = 1.25
+            elif fc < 1200:
+                weight = 1.15
+            elif fc < 5000:
+                weight = 1.05
+            elif fc < 12000:
+                weight = 1.20
+            else:
+                weight = 1.50
+            self.equalization_weights.append(weight)
+
+        self.equalization_weights = np.array(self.equalization_weights, dtype=np.float32)
+        self.window = np.hanning(CHUNK_SIZE).astype(np.float32)
+
+        # Dynamic physical response state
+        self.current_bands = np.zeros(NUM_BANDS, dtype=np.float32)
+        self.current_peaks = np.zeros(NUM_BANDS, dtype=np.float32)
+        self.current_energy = 0.0
+        self.silence_counter = 0
+
+    def wait_for_sound_server(self, max_wait_sec=10.0):
+        t0 = time.time()
+        while time.time() - t0 < max_wait_sec:
+            try:
+                res = subprocess.run(
+                    ["pactl", "info"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=1.0,
+                )
+                if res.returncode == 0:
+                    return True
+            except Exception:
+                pass
+            time.sleep(0.5)
+        return False
+
+    def find_default_sink_monitor(self):
+        try:
+            res = subprocess.run(
+                ["pactl", "get-default-sink"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                check=True,
+                timeout=1.0,
+            )
+            sink = res.stdout.strip()
+            if sink:
+                return f"{sink}.monitor"
+        except Exception:
+            pass
+        return "@DEFAULT_MONITOR@"
+
+    def find_default_source(self):
+        try:
+            res = subprocess.run(
+                ["pactl", "get-default-source"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                check=True,
+                timeout=1.0,
+            )
+            src = res.stdout.strip()
+            if src:
+                return src
+        except Exception:
+            pass
+        return "@DEFAULT_SOURCE@"
+
+    def _stream_capture(self, is_sink=True):
+        channels = 2 if is_sink else 1
+        bytes_per_chunk = CHUNK_SIZE * channels * 2
+
+        while self.running:
+            proc = None
+            try:
+                if is_sink:
+                    dev = self.find_default_sink_monitor()
+                    with self.lock:
+                        self.current_sink_device = dev
+                else:
+                    dev = self.find_default_source()
+
+                cmd = [
+                    "parec",
+                    "--format=s16le",
+                    f"--rate={SAMPLE_RATE}",
+                    f"--channels={channels}",
+                    "--latency-msec=20",
+                ]
+                if dev and dev != "@DEFAULT_MONITOR@":
+                    cmd.append(f"--device={dev}")
+
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    bufsize=bytes_per_chunk * 4,
+                )
+
+                if is_sink:
+                    with self.lock:
+                        self.sink_proc = proc
+                else:
+                    with self.lock:
+                        self.mic_proc = proc
+
+                while self.running:
+                    raw = proc.stdout.read(bytes_per_chunk)
+                    if not raw or len(raw) < bytes_per_chunk:
+                        break
+                    data = np.frombuffer(raw, dtype=np.int16)
+                    with self.lock:
+                        if is_sink:
+                            # Downmix stereo to mono
+                            data_mono = (data[0::2].astype(np.int32) + data[1::2].astype(np.int32)) // 2
+                            self.sink_buffer = data_mono.astype(np.int16)
+                            self.sink_time = time.time()
+                        else:
+                            self.mic_buffer = data
+                            self.mic_time = time.time()
+            except Exception:
+                time.sleep(0.5)
+            finally:
+                if proc:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+            time.sleep(0.2)
+
+    def _endpoint_refresher(self):
+        """Continuously checks if default audio sink monitor changed and triggers seamless reconnect."""
+        while self.running:
+            time.sleep(3.0)
+            try:
+                new_sink = self.find_default_sink_monitor()
+                with self.lock:
+                    old_sink = self.current_sink_device
+                    proc = self.sink_proc
+
+                if new_sink and old_sink and new_sink != old_sink and new_sink != "@DEFAULT_MONITOR@":
+                    if proc:
+                        try:
+                            proc.kill()
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+
+    def run(self):
+        # Wait for sound server if starting on boot
+        self.wait_for_sound_server(max_wait_sec=8.0)
+
+        t_sink = threading.Thread(target=self._stream_capture, args=(True,), daemon=True)
+        t_mic = threading.Thread(target=self._stream_capture, args=(False,), daemon=True)
+        t_refresher = threading.Thread(target=self._endpoint_refresher, daemon=True)
+
+        t_sink.start()
+        t_mic.start()
+        t_refresher.start()
+
+        target_fps = 45
+        frame_interval = 1.0 / target_fps
+
+        while self.running:
+            loop_start = time.time()
+
+            with self.lock:
+                now = time.time()
+                sink_fresh = (now - self.sink_time) < 0.25
+                mic_fresh = (now - self.mic_time) < 0.25
+
+                sink_rms = 0.0
+                if sink_fresh and self.sink_buffer is not None:
+                    sink_rms = float(np.sqrt(np.mean(self.sink_buffer.astype(np.float32) ** 2)))
+
+                mic_rms = 0.0
+                if mic_fresh and self.mic_buffer is not None:
+                    mic_rms = float(np.sqrt(np.mean(self.mic_buffer.astype(np.float32) ** 2)))
+
+                # Prioritize system audio output (YouTube, Spotify, games, desktop audio)
+                if sink_fresh and sink_rms > 40.0:
+                    audio_chunk = self.sink_buffer.astype(np.float32) / 32768.0
+                    source_type = "sink"
+                elif mic_fresh and mic_rms > 1200.0:
+                    audio_chunk = self.mic_buffer.astype(np.float32) / 32768.0
+                    source_type = "mic"
+                else:
+                    audio_chunk = None
+                    source_type = "idle"
+
+            # 1. Noise gate & RMS energy calculation
+            if audio_chunk is not None and len(audio_chunk) == CHUNK_SIZE:
+                rms = float(np.sqrt(np.mean(audio_chunk ** 2)))
+                peak_amp = float(np.max(np.abs(audio_chunk)))
+            else:
+                rms = 0.0
+                peak_amp = 0.0
+
+            is_active = (rms >= 0.0035 and peak_amp >= 0.007)
+
+            if not is_active:
+                self.silence_counter += 1
+                decay_rate = 0.82 if self.silence_counter < 10 else 0.65
+                self.current_bands *= decay_rate
+                self.current_peaks = np.maximum(0.0, self.current_peaks - 0.035)
+                if self.silence_counter > 20:
+                    self.current_bands.fill(0.0)
+                    self.current_peaks.fill(0.0)
+                    self.current_energy = 0.0
+            else:
+                self.silence_counter = 0
+
+                # 2. Fast Fourier Transform with Hanning Window
+                fft_complex = np.fft.rfft(audio_chunk * self.window)
+                fft_mag = np.abs(fft_complex) / (CHUNK_SIZE / 2.0)
+
+                # 3. Dynamic ISO 32-band log spectrum with note tracking
+                new_bands = np.zeros(NUM_BANDS, dtype=np.float32)
+                for i in range(NUM_BANDS):
+                    idx_low, idx_high = self.band_slices[i]
+                    band_slice = fft_mag[idx_low:idx_high]
+                    if len(band_slice) > 0:
+                        band_max = float(np.max(band_slice))
+                        band_mean = float(np.mean(band_slice))
+                        val = (band_max * 0.75 + band_mean * 0.25) * self.equalization_weights[i]
+                    else:
+                        val = 0.0
+
+                    # Convert to perceptual log decibel scale (-42dB to 0dB)
+                    if val > 1e-4:
+                        db = 20.0 * math.log10(val)
+                        norm_val = (db + 42.0) / 42.0
+                    else:
+                        norm_val = 0.0
+
+                    norm_val = max(0.0, min(1.0, norm_val))
+                    # Gamma curve for musical dynamic responsiveness
+                    new_bands[i] = math.pow(norm_val, 1.30)
+
+                # 4. Asymmetric Attack & Decay Physics
+                for i in range(NUM_BANDS):
+                    target = new_bands[i]
+                    if target > self.current_bands[i]:
+                        # Fast punchy attack
+                        self.current_bands[i] = self.current_bands[i] * 0.12 + target * 0.88
+                    else:
+                        # Smooth natural rhythmic decay
+                        self.current_bands[i] = self.current_bands[i] * 0.84 + target * 0.16
+
+                    if self.current_bands[i] > self.current_peaks[i]:
+                        self.current_peaks[i] = self.current_bands[i]
+                    else:
+                        self.current_peaks[i] = max(0.0, self.current_peaks[i] - 0.025)
+
+                self.current_energy = float(rms)
+
+            # 5. Atomic SHM write
+            is_truly_active = bool(
+                is_active and (self.current_energy > 0.003 or np.max(self.current_bands) > 0.010)
+            )
+
+            payload = {
+                "active": is_truly_active,
+                "source": source_type,
+                "energy": round(self.current_energy, 4),
+                "peak": round(float(np.max(self.current_peaks)), 4),
+                "bands": [round(float(b), 4) for b in self.current_bands],
+                "timestamp": round(time.time(), 4),
+            }
+
+            try:
+                with open(SHM_TMP_PATH, "w") as f:
+                    json.dump(payload, f)
+                os.replace(SHM_TMP_PATH, SHM_PATH)
+            except Exception:
+                pass
+
+            elapsed = time.time() - loop_start
+            sleep_time = max(0.002, frame_interval - elapsed)
+            time.sleep(sleep_time)
+
+
+def main():
+    if not shutil.which("parec"):
+        print("[AudioSpectrum] Error: parec (pulseaudio-utils) not found", file=sys.stderr)
+        sys.exit(1)
+
+    engine = AudioSpectrumEngine()
+    engine.run()
+
+
+if __name__ == "__main__":
+    main()

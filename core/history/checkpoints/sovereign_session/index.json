@@ -1,0 +1,11 @@
+{
+  "session_id": "sovereign_session",
+  "turns": [
+    {
+      "file_count": 1,
+      "label": "Pre-ONNX Silero VAD Migration",
+      "timestamp_ms": 1796389263743,
+      "turn": 1
+    }
+  ]
+}

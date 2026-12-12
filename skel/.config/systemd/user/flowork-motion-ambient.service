@@ -1,0 +1,15 @@
+[Unit]
+Description=Flowork OS Living Motion Wallpaper & Neural Reactor Desktop
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+Environment=DISPLAY=:0
+Environment=XDG_CURRENT_DESKTOP=Flowork
+ExecStart=/opt/floworkos/theme/flowork-motion-ambient
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target default.target

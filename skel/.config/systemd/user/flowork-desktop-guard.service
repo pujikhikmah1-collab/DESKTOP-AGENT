@@ -1,0 +1,15 @@
+[Unit]
+Description=Flowork OS Sovereign Desktop Sentinel Guard
+After=graphical-session.target xfce4-panel.service
+Wants=flowork-motion-ambient.service
+
+[Service]
+Type=simple
+ExecStart=/opt/floworkos/bin/flowork-desktop-guard
+Restart=always
+RestartSec=5
+Nice=19
+CPUSchedulingPolicy=idle
+
+[Install]
+WantedBy=default.target

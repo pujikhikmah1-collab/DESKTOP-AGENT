@@ -1,0 +1,349 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# 👑 FLOWORK OS — SOVEREIGN GOLDEN RELEASE DYNAMIC ROLLBACK ENGINE
+# Autonomously discovers and restores system state to the latest official GitHub release
+# Invariants: Protected user data, immutable connector, dynamic semver resolution
+# ==============================================================================
+
+set -euo pipefail
+
+# --- Color Palettes ---
+CYAN='\033[38;2;0;242;254m'
+GREEN='\033[38;2;0;255;102m'
+AMBER='\033[38;2;255;184;0m'
+RED='\033[38;2;255;51;102m'
+MUTED='\033[38;2;120;140;160m'
+BOLD='\033[1m'
+RESET='\033[0m'
+
+log_info() { echo -e "  ${CYAN}ℹ${RESET}  $1"; }
+log_ok()   { echo -e "  ${GREEN}✓${RESET}  $1"; }
+log_warn() { echo -e "  ${AMBER}⚠${RESET}  $1"; }
+log_fail() { echo -e "  ${RED}✗${RESET}  $1" >&2; }
+
+# --- Repositories & Paths ---
+REPO_URL="https://github.com/pujikhikmah1-collab/DESKTOP-AGENT.git"
+API_RELEASES="https://api.github.com/repos/pujikhikmah1-collab/DESKTOP-AGENT/releases"
+FLOWORK_ROOT="/opt/floworkos"
+
+# Auto-detect staging directory
+if [ -n "${FLOWORK_REPO_DIR:-}" ] && [ -d "${FLOWORK_REPO_DIR}/.git" ]; then
+    REPO_DIR="${FLOWORK_REPO_DIR}"
+elif [ -d "${HOME}/DESKTOP-AGENT/.git" ]; then
+    REPO_DIR="${HOME}/DESKTOP-AGENT"
+else
+    REPO_DIR="${HOME}/DESKTOP-AGENT"
+fi
+
+# Resolve token
+TOKEN_PATH=""
+for candidate in "${HOME}/Downloads/token" "${FLOWORK_ROOT}/bin/token" "${FLOWORK_TOKEN_PATH:-}"; do
+    if [ -n "$candidate" ] && [ -f "$candidate" ]; then
+        TOKEN_PATH="$candidate"
+        break
+    fi
+done
+
+AUTO_CONFIRM=false
+DRY_RUN=false
+TARGET_INPUT=""
+LIST_ONLY=false
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -y|--yes|--force)
+            AUTO_CONFIRM=true
+            shift
+            ;;
+        --dry-run)
+            DRY_RUN=true
+            shift
+            ;;
+        --list)
+            LIST_ONLY=true
+            shift
+            ;;
+        --target|-t)
+            TARGET_INPUT="$2"
+            shift 2
+            ;;
+        -*)
+            echo "Unknown option: $1"
+            echo "Usage: flowork-rollback [--yes] [--dry-run] [--list] [--target <tag>]"
+            exit 1
+            ;;
+        *)
+            TARGET_INPUT="$1"
+            shift
+            ;;
+    esac
+done
+
+echo -e "${BOLD}${CYAN}================================================================${RESET}"
+echo -e "${BOLD}${GREEN}  👑 FLOWORK OS — SOVEREIGN GOLDEN RELEASE ROLLBACK ENGINE        ${RESET}"
+echo -e "${BOLD}${CYAN}================================================================${RESET}"
+
+# Setup GIT_ASKPASS if token exists
+ASKPASS_SCRIPT=""
+if [ -n "${TOKEN_PATH}" ] && [ -f "${TOKEN_PATH}" ]; then
+    GH_TOKEN=$(head -n 1 "${TOKEN_PATH}" | tr -d '\r\n[:space:]')
+    ASKPASS_SCRIPT=$(mktemp /tmp/flowork-askpass-XXXXXX.sh)
+    cat <<EOF > "${ASKPASS_SCRIPT}"
+#!/usr/bin/env bash
+case "\$1" in
+    *Username*) echo "x-access-token" ;;
+    *Password*) echo "${GH_TOKEN}" ;;
+    *) echo "" ;;
+esac
+EOF
+    chmod 700 "${ASKPASS_SCRIPT}"
+    export GIT_ASKPASS="${ASKPASS_SCRIPT}"
+fi
+
+cleanup() {
+    if [ -n "${ASKPASS_SCRIPT:-}" ] && [ -f "${ASKPASS_SCRIPT}" ]; then
+        rm -f "${ASKPASS_SCRIPT}"
+    fi
+}
+trap cleanup EXIT
+
+# Ensure repo directory is cloned and ready
+if [ ! -d "${REPO_DIR}/.git" ]; then
+    log_info "Menginisialisasi klon repositori staging di ${REPO_DIR}..."
+    mkdir -p "$(dirname "${REPO_DIR}")"
+    git clone --quiet "${REPO_URL}" "${REPO_DIR}"
+fi
+
+# Fetch updates & tags
+log_info "Memeriksa rilis dan pembaruan tag dari GitHub upstream..."
+git -C "${REPO_DIR}" fetch origin main --tags --prune --force --quiet 2>/dev/null || true
+
+# --- Resolver for Releases ---
+resolve_releases() {
+    python3 - "${REPO_DIR}" <<'PYEOF'
+import urllib.request, json, re, subprocess, sys
+
+repo_dir = sys.argv[1]
+
+def parse_semver(s):
+    m = re.search(r"v?(\d+)\.(\d+)\.(\d+)", s, re.IGNORECASE)
+    if m:
+        return tuple(map(int, m.groups()))
+    return (0, 0, 0)
+
+releases = []
+
+# Method 1: GitHub API
+try:
+    req = urllib.request.Request("https://api.github.com/repos/pujikhikmah1-collab/DESKTOP-AGENT/releases", headers={"User-Agent": "Flowork-Rollback"})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        raw_releases = json.loads(r.read().decode())
+    for rel in raw_releases:
+        tag = rel.get("tag_name", "")
+        name = rel.get("name", "")
+        if rel.get("draft") or tag.startswith("v7."):
+            continue
+        v = max(parse_semver(tag), parse_semver(name))
+        if v > (0, 0, 0):
+            real_tag = f"v{v[0]}.{v[1]}.{v[2]}" if tag.startswith("untagged") else tag
+            releases.append({
+                "semver": v,
+                "tag": real_tag,
+                "name": name,
+                "published_at": rel.get("published_at", "")
+            })
+except Exception:
+    pass
+
+# Method 2: Fallback to GitHub Remote Tags (Bukan dari lokal)
+try:
+    raw_tags = subprocess.check_output(
+        ["git", "-C", repo_dir, "ls-remote", "--tags", "origin"],
+        text=True
+    ).splitlines()
+    for line in raw_tags:
+        parts = line.split()
+        if len(parts) >= 2 and parts[1].startswith("refs/tags/"):
+            t = parts[1].replace("refs/tags/", "").replace("^{}", "")
+            if t.startswith("v7."): continue
+            v = parse_semver(t)
+            if v > (0, 0, 0):
+                if not any(r["semver"] == v for r in releases):
+                    releases.append({
+                        "semver": v,
+                        "tag": t,
+                        "name": f"GitHub Remote Release {t}",
+                        "published_at": "github-remote"
+                    })
+except Exception:
+    pass
+
+# Method 3: GitHub origin/main Golden Commit Baseline
+if not releases:
+    try:
+        commit_msg = subprocess.check_output(
+            ["git", "-C", repo_dir, "log", "-1", "--format=%s", "origin/main"],
+            text=True
+        ).strip()
+        v = parse_semver(commit_msg)
+        if v > (0, 0, 0):
+            releases.append({
+                "semver": v,
+                "tag": "origin/main",
+                "name": commit_msg,
+                "published_at": "github-origin-main"
+            })
+    except Exception:
+        pass
+
+releases.sort(key=lambda x: x["semver"], reverse=True)
+print(json.dumps(releases))
+PYEOF
+}
+
+RELEASES_JSON=$(resolve_releases)
+
+if [ "${LIST_ONLY}" = true ]; then
+    echo -e "\n${BOLD}${CYAN}Daftar Rilis Resmi Flowork OS yang Tersedia:${RESET}"
+    python3 -c "
+import json, sys
+releases = json.loads('''${RELEASES_JSON}''')
+for i, r in enumerate(releases, 1):
+    print(f\"  {i}. {r['tag']:<15} | {r['name']} ({r['published_at']})\")
+"
+    exit 0
+fi
+
+# Determine target release
+TARGET_TAG=""
+TARGET_NAME=""
+
+if [ -n "${TARGET_INPUT}" ]; then
+    # User specified target
+    TARGET_TAG="${TARGET_INPUT}"
+    TARGET_NAME="Manual Target (${TARGET_TAG})"
+else
+    # Auto-select highest semver release
+    TARGET_TAG=$(python3 -c "
+import json
+releases = json.loads('''${RELEASES_JSON}''')
+if releases:
+    print(releases[0]['tag'])
+")
+    TARGET_NAME=$(python3 -c "
+import json
+releases = json.loads('''${RELEASES_JSON}''')
+if releases:
+    print(releases[0]['name'])
+")
+fi
+
+if [ -z "${TARGET_TAG}" ]; then
+    log_fail "Tidak dapat menemukan rilis resmi di GitHub atau repositori lokal."
+    exit 1
+fi
+
+log_info "Target Rilis Terdeteksi: ${BOLD}${GREEN}${TARGET_TAG}${RESET} (${TARGET_NAME})"
+
+# Resolve commit hash for target
+TARGET_COMMIT=""
+for tag_candidate in "${TARGET_TAG}" "RILIS-${TARGET_TAG}" "v${TARGET_TAG#v}" "origin/main"; do
+    TARGET_COMMIT=$(git -C "${REPO_DIR}" rev-parse "${tag_candidate}^{commit}" 2>/dev/null || true)
+    if [ -n "${TARGET_COMMIT}" ]; then
+        TARGET_TAG="${tag_candidate}"
+        break
+    fi
+done
+
+if [ -z "${TARGET_COMMIT}" ]; then
+    # Try as direct commit SHA
+    TARGET_COMMIT=$(git -C "${REPO_DIR}" rev-parse "${TARGET_TAG}^{commit}" 2>/dev/null || true)
+fi
+
+if [ -z "${TARGET_COMMIT}" ]; then
+    log_fail "Target '${TARGET_TAG}' tidak dapat di-resolve ke commit Git yang valid!"
+    exit 1
+fi
+
+COMMIT_DETAILS=$(git -C "${REPO_DIR}" log -1 --format="%h | %an | %ci | %s" "${TARGET_COMMIT}")
+log_ok "Commit Target: ${BOLD}${COMMIT_DETAILS}${RESET}"
+
+# Confirm prompt
+if [ "${AUTO_CONFIRM}" != true ] && [ "${DRY_RUN}" != true ]; then
+    echo ""
+    echo -e "${BOLD}${AMBER}  ⚠  PERINGATAN KONFIRMASI ROLLBACK SISTEM  ⚠${RESET}"
+    echo -e "  Sistem akan direstorasi ke rilis: ${BOLD}${GREEN}${TARGET_NAME}${RESET} [${TARGET_TAG}]"
+    echo -e "  Direktori target: ${FLOWORK_ROOT}, /usr/local/bin, /etc/skel"
+    echo -e "  Berkas konfigurasi dev, token, runtime AI, dan chat history akan ${BOLD}tetap aman${RESET}."
+    echo ""
+    read -rp "  Ketik 'ya' untuk melanjutkan rollback: " CONFIRM_INPUT
+    if [[ "${CONFIRM_INPUT}" != "ya" && "${CONFIRM_INPUT}" != "y" && "${CONFIRM_INPUT}" != "YA" ]]; then
+        log_warn "Rollback dibatalkan oleh pengguna."
+        exit 0
+    fi
+fi
+
+if [ "${DRY_RUN}" = true ]; then
+    log_info "[DRY-RUN] Simulasi checkout commit ${TARGET_COMMIT}..."
+    log_ok "[DRY-RUN] File sistem aman. Tidak ada perubahan yang diterapkan."
+    exit 0
+fi
+
+# Execute checkout
+log_info "Menyelaraskan repositori lokal ke commit ${TARGET_COMMIT}..."
+git -C "${REPO_DIR}" checkout -f "${TARGET_COMMIT}"
+
+RSYNC_OPTS=(
+    -av
+    --delete
+    --exclude="runtime/"
+    --exclude="flowork.dev"
+    --exclude="vault.json"
+    --exclude=".token"
+    --exclude="token"
+    --exclude="*.key"
+    --exclude="*.pem"
+    --exclude="connector/"
+    --exclude="history/chats/"
+    --exclude="screenshots/"
+    --exclude="__pycache__/"
+    --exclude="*.pyc"
+    --exclude=".git/"
+)
+
+# 1. Sync Core to /opt/floworkos
+if [ -d "${REPO_DIR}/core" ]; then
+    log_info "Memulihkan berkas inti Flowork OS (${FLOWORK_ROOT})..."
+    sudo rsync "${RSYNC_OPTS[@]}" "${REPO_DIR}/core/" "${FLOWORK_ROOT}/"
+fi
+
+# 2. Sync /etc/skel
+if [ -d "${REPO_DIR}/skel" ]; then
+    log_info "Memulihkan template konfigurasi (/etc/skel)..."
+    sudo rsync -av "${REPO_DIR}/skel/" "/etc/skel/"
+fi
+
+# 3. Sync /usr/local/bin
+if [ -d "${REPO_DIR}/system/bin" ]; then
+    log_info "Memulihkan biner sistem (/usr/local/bin)..."
+    sudo rsync -av "${REPO_DIR}/system/bin/" "/usr/local/bin/"
+fi
+
+# Fix ownership
+sudo chown -R mrflow:mrflow "${FLOWORK_ROOT}" 2>/dev/null || true
+
+# Rejuvenate user services
+log_info "Menyegarkan daemon HUD desktop..."
+systemctl --user daemon-reload 2>/dev/null || true
+if systemctl --user is-active --quiet flowork-center-reactor-hud.service 2>/dev/null; then
+    systemctl --user restart flowork-center-reactor-hud.service 2>/dev/null || true
+fi
+
+# Desktop Notification
+if command -v notify-send &>/dev/null; then
+    notify-send -i "dialog-information" "Flowork OS Rollback" "Sistem berhasil dikembalikan ke rilis ${TARGET_TAG}!" 2>/dev/null || true
+fi
+
+echo -e "\n${BOLD}${GREEN}================================================================${RESET}"
+echo -e "${BOLD}${GREEN}  ✓ ROLLBACK SELESAI: Sistem aktif pada rilis ${TARGET_TAG}!     ${RESET}"
+echo -e "${BOLD}${GREEN}================================================================${RESET}\n"

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# FLOWORK OS — RUST AUTO MUSIC TRACK SPLITTER LAUNCHER
+# ==============================================================================
+set -euo pipefail
+
+ENGINE_BIN="/opt/floworkos/bin/flowork-track-split-rs"
+
+if [ ! -x "$ENGINE_BIN" ]; then
+    echo "Rust track-splitter binary not found: $ENGINE_BIN" >&2
+    exit 1
+fi
+
+exec "$ENGINE_BIN" "$@"

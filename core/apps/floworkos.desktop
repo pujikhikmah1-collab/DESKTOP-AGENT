@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=floworkos.com
+GenericName=Flowork OS Official Portal
+Comment=Official Web Portal of Flowork Sovereign AI Operating System
+Exec=/usr/bin/xdg-open https://floworkos.com
+Icon=/opt/floworkos/icons/floworkos.png
+Terminal=false
+Categories=Network;WebBrowser;Documentation;
+Keywords=flowork;portal;web;official;ai;os;sovereign;
+StartupNotify=true

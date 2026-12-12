@@ -1,0 +1,16 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=RecFlow
+Comment=Sovereign Ultra-HD GPU Screen & Audio Recorder
+Exec=/opt/floworkos/bin/recflow %U
+Icon=/opt/floworkos/icons/craft-anything.png
+Terminal=false
+Categories=X-Flowork;AudioVideo;
+StartupNotify=true
+StartupWMClass=recflow
+Actions=Remix;
+
+[Desktop Action Remix]
+Name=🛠️ Remix with Mr. Flow
+Exec=/opt/floworkos/bin/flowork-launch --remix recflow

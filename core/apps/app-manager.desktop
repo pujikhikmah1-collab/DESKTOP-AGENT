@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=App Manager
+Comment=Open Flowork Files from a simple launcher
+Exec=/opt/floworkos/bin/app-manager
+Icon=system-file-manager
+Terminal=false
+Categories=X-Flowork;Utility;FileTools;
+StartupNotify=true
+StartupWMClass=app-manager

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=9Router
+GenericName=9Router AI Gateway
+Comment=Open the local 9Router dashboard
+Exec=sh -c "systemctl --user start 9router.service && /usr/bin/xdg-open http://127.0.0.1:20128/dashboard"
+Icon=applications-internet
+Terminal=false
+Categories=Network;
+StartupNotify=true
+Keywords=AI;9Router;Gateway;Models;Copilot;

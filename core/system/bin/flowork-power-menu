@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Preserve the standard desktop logout dialog for existing launch points.
+set -euo pipefail
+
+if [ "$#" -eq 0 ]; then
+  exec xfce4-session-logout
+fi
+
+confirm_power_action() {
+  local action="$1"
+  local systemctl_action="$2"
+  local status
+
+  if /opt/floworkos/bin/flowork-shutdown-timer --confirm "$action"; then
+    exec systemctl "$systemctl_action"
+  else
+    status=$?
+    if [ "$status" -eq 1 ]; then
+      return 0
+    fi
+    return "$status"
+  fi
+}
+
+case "$1" in
+  timer) exec /opt/floworkos/bin/flowork-shutdown-timer ;;
+  shutdown) confirm_power_action shutdown poweroff ;;
+  restart) confirm_power_action restart reboot ;;
+  volume) exec /opt/floworkos/apps/flowork-volume/bin/flowork-volume ;;
+  network) exec /opt/floworkos/apps/flowork-network/bin/flowork-network ;;
+  *) printf 'Unknown power-menu action: %s\n' "$1" >&2; exit 2 ;;
+esac

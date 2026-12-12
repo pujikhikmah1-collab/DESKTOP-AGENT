@@ -16,6 +16,12 @@ history/chats/*
 screenshots/*
 connector/data/*
 
+# Decoupled AI models and local runtime state
+core/runtime/
+runtime/
+core/engine/personaplex/models/
+engine/personaplex/models/
+
 # Internal planning documents
 *roadmap*
 *flowork.dev*

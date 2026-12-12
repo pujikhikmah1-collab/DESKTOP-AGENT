@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>RecFlow — Sovereign Screen Recorder</title>
+  <style>
+    :root {
+      --bg: #0b111a;
+      --card: #111a26;
+      --card-elevated: #162232;
+      --pill-bg: #1a273a;
+      --border: #243447;
+      --border-highlight: #334b66;
+      --text: #ffffff;
+      --text-muted: #8e9fab;
+      --cyan: #00f2fe;
+      --green: #00ff66;
+      --red: #ff3366;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    /* Top Drag Header & Window Controls */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      cursor: grab;
+    }
+
+    .top-bar:active {
+      cursor: grabbing;
+    }
+
+    .brand-section {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .drag-grip {
+      color: var(--text-muted);
+      font-size: 16px;
+      letter-spacing: 1px;
+      opacity: 0.7;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--card-elevated);
+      border: 1px solid var(--border-highlight);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--text);
+    }
+
+    .brand-badge {
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(0, 242, 254, 0.12);
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .gpu-pill {
+      font-size: 11px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(0, 255, 102, 0.12);
+      border: 1px solid var(--green);
+      color: var(--green);
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .gpu-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+
+    /* Window Controls */
+    .window-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .win-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-elevated);
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .win-btn:hover {
+      color: var(--text);
+      border-color: var(--border-highlight);
+      background: #1e2c40;
+    }
+
+    .win-btn.close:hover {
+      background: var(--red);
+      border-color: var(--red);
+      color: #ffffff;
+    }
+
+    /* Main Container */
+    .content {
+      flex: 1;
+      padding: 18px 20px;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 18px;
+      overflow: hidden;
+    }
+
+    /* Left: Recorder Deck */
+    .recorder-deck {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .hero-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-top: 1px solid var(--border-highlight);
+      border-radius: 20px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .timer-display {
+      font-size: 46px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: var(--text);
+      margin: 10px 0 6px 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .recording-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    /* Big Action Button */
+    .rec-btn-container {
+      position: relative;
+      margin-bottom: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .rec-btn {
+      width: 90px;
+      height: 90px;
+      border: none;
+      outline: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      user-select: none;
+      position: relative;
+    }
+
+    /* IDLE / STOPPED: Bulat Sempurna Merah Cerah dengan Icon Lingkaran Putih */
+    .rec-btn.idle {
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #ff4b72, #d90429);
+      box-shadow: 0 0 0 4px rgba(255, 51, 102, 0.25), 0 8px 24px rgba(217, 4, 41, 0.45);
+    }
+
+    .rec-btn.idle:hover {
+      transform: scale(1.06);
+      box-shadow: 0 0 0 6px rgba(255, 51, 102, 0.4), 0 10px 28px rgba(217, 4, 41, 0.65);
+    }
+
+    .rec-btn.idle:active {
+      transform: scale(0.96);
+    }
+
+    .rec-btn.idle .rec-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+      transition: all 0.25s ease;
+    }
+
+    /* RECORDING / ACTIVE: Kotak Membulat (Squircle) Obsidian dengan Border Neon dan Icon STOP Kotak Padat */
+    .rec-btn.recording {
+      border-radius: 22px;
+      background: linear-gradient(135deg, #2b0b12, #140508);
+      border: 3px solid #ff3366;
+      box-shadow: 0 0 0 4px rgba(255, 51, 102, 0.35), 0 0 25px rgba(255, 51, 102, 0.85);
+      animation: recPulse 1.8s infinite ease-in-out;
+    }
+
+    @keyframes recPulse {
+      0% {
+        box-shadow: 0 0 0 3px rgba(255, 51, 102, 0.35), 0 0 15px rgba(255, 51, 102, 0.6);
+        border-color: #ff3366;
+      }
+      50% {
+        box-shadow: 0 0 0 8px rgba(255, 51, 102, 0.55), 0 0 32px rgba(255, 51, 102, 0.95);
+        border-color: #ff6688;
+      }
+      100% {
+        box-shadow: 0 0 0 3px rgba(255, 51, 102, 0.35), 0 0 15px rgba(255, 51, 102, 0.6);
+        border-color: #ff3366;
+      }
+    }
+
+    .rec-btn.recording:hover {
+      transform: scale(1.06);
+      background: linear-gradient(135deg, #ff3366, #d90429);
+      box-shadow: 0 0 0 6px rgba(255, 51, 102, 0.5), 0 0 35px rgba(255, 51, 102, 1);
+    }
+
+    .rec-btn.recording:active {
+      transform: scale(0.96);
+    }
+
+    .rec-btn.recording .rec-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: #ff3366;
+      box-shadow: 0 0 12px #ff3366;
+      transition: all 0.25s ease;
+    }
+
+    .rec-btn.recording:hover .rec-icon {
+      background: #ffffff;
+      box-shadow: 0 0 15px #ffffff;
+    }
+
+    /* Subtitle Label under Button */
+    .rec-action-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      margin-top: 8px;
+      transition: all 0.25s ease;
+    }
+
+    .rec-action-label.idle {
+      color: var(--text-muted);
+    }
+
+    .rec-action-label.recording {
+      color: #ff3366;
+      animation: blinkText 1.2s infinite;
+    }
+
+    @keyframes blinkText {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    /* Controls Panel */
+    .controls-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-top: 1px solid var(--border-highlight);
+      border-radius: 18px;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .control-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .pill-group {
+      display: flex;
+      background: var(--card-elevated);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .pill-btn {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text-muted);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .pill-btn:hover {
+      color: var(--text);
+    }
+
+    .pill-btn.active {
+      background: var(--cyan);
+      color: #0b111a;
+      font-weight: 700;
+    }
+
+    /* Right: Recordings History */
+    .history-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-top: 1px solid var(--border-highlight);
+      border-radius: 20px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .history-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .history-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .folder-btn {
+      background: var(--card-elevated);
+      border: 1px solid var(--border);
+      color: var(--cyan);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    .folder-btn:hover {
+      border-color: var(--cyan);
+      background: rgba(0, 242, 254, 0.15);
+      color: #ffffff;
+    }
+
+    .history-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .history-list::-webkit-scrollbar {
+      width: 6px;
+    }
+    .history-list::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 3px;
+    }
+
+    .history-item {
+      background: var(--card-elevated);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      transition: border-color 0.15s ease;
+    }
+
+    .history-item:hover {
+      border-color: var(--border-highlight);
+    }
+
+    .item-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .item-name {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 170px;
+    }
+
+    .item-size {
+      font-size: 10px;
+      color: var(--green);
+      font-weight: 700;
+    }
+
+    .item-date {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .item-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .action-btn {
+      flex: 1;
+      background: var(--pill-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 5px 8px;
+      border-radius: 8px;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: all 0.15s ease;
+    }
+
+    .action-btn.play:hover {
+      border-color: var(--green);
+      color: var(--green);
+      background: rgba(0, 255, 102, 0.1);
+    }
+
+    .action-btn.del:hover {
+      border-color: var(--red);
+      color: var(--red);
+      background: rgba(255, 51, 102, 0.1);
+    }
+
+    .empty-state {
+      padding: 40px 16px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 11px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Main Content -->
+  <div class="content">
+
+    <!-- Left Column: Recorder Deck -->
+    <div class="recorder-deck">
+      <div class="hero-card">
+        <div class="rec-btn-container">
+          <button class="rec-btn idle" id="recordToggleBtn" onclick="toggleRecording()">
+            <div class="rec-icon"></div>
+          </button>
+          <div class="rec-action-label idle" id="recActionLabel">KLIK UNTUK REKAM</div>
+        </div>
+        <div class="timer-display" id="timerDisplay">00:00:00</div>
+        <div class="recording-meta" id="recordingMeta">Resolusi: 2560x1080 | 60 FPS | NVENC</div>
+      </div>
+
+      <!-- Controls Panel -->
+      <div class="controls-panel">
+        <!-- Frame Rate -->
+        <div class="control-row">
+          <div class="control-label">Frame Rate</div>
+          <div class="pill-group" id="fpsGroup">
+            <button class="pill-btn active" data-fps="60" onclick="setFps(60)">60 FPS</button>
+            <button class="pill-btn" data-fps="30" onclick="setFps(30)">30 FPS</button>
+          </div>
+        </div>
+
+        <!-- Quality -->
+        <div class="control-row">
+          <div class="control-label">Kualitas Video</div>
+          <div class="pill-group" id="qualityGroup">
+            <button class="pill-btn active" data-q="high" onclick="setQuality('high')">Tinggi (P4)</button>
+            <button class="pill-btn" data-q="ultra" onclick="setQuality('ultra')">Ultra (P6)</button>
+            <button class="pill-btn" data-q="efficient" onclick="setQuality('efficient')">Hemat (P2)</button>
+          </div>
+        </div>
+
+        <!-- Audio Source -->
+        <div class="control-row">
+          <div class="control-label">Sumber Suara</div>
+          <div class="pill-group" id="audioGroup">
+            <button class="pill-btn active" data-audio="both" onclick="setAudio('both')">Mic + Sistem</button>
+            <button class="pill-btn" data-audio="system" onclick="setAudio('system')">Sistem Saja</button>
+            <button class="pill-btn" data-audio="mic" onclick="setAudio('mic')">Mic Saja</button>
+            <button class="pill-btn" data-audio="none" onclick="setAudio('none')">Bisu</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Recordings History -->
+    <div class="history-card">
+      <div class="history-header">
+        <div class="history-title">Daftar Rekaman</div>
+        <button class="folder-btn" onclick="openFolder()">
+          <span>📁</span> Buka Folder
+        </button>
+      </div>
+      <div class="history-list" id="historyList">
+        <div class="empty-state">Memuat riwayat rekaman...</div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // State
+    let isRecording = false;
+    let timerInterval = null;
+    let elapsedSeconds = 0;
+    let selectedFps = 60;
+    let selectedQuality = 'high';
+    let selectedAudio = 'both';
+    let screenResolution = '2560x1080';
+
+    // Bridge execution
+    function callBackend(payload) {
+      return new Promise((resolve) => {
+        const reqId = "req_" + Math.random().toString(36).substr(2, 9);
+        window['_flowork_cb_' + reqId] = (data) => {
+          delete window['_flowork_cb_' + reqId];
+          resolve(data);
+        };
+        if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.floworkBridge) {
+          window.webkit.messageHandlers.floworkBridge.postMessage(JSON.stringify({
+            action: "execute",
+            reqId: reqId,
+            payload: payload
+          }));
+        } else {
+          resolve({ status: "mock" });
+        }
+      });
+    }
+
+    // Window controls
+    function closeWindow() {
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.floworkBridge) {
+        window.webkit.messageHandlers.floworkBridge.postMessage(JSON.stringify({ action: "close" }));
+      } else {
+        window.close();
+      }
+    }
+
+    function minimizeWindow() {
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.floworkBridge) {
+        window.webkit.messageHandlers.floworkBridge.postMessage(JSON.stringify({ action: "minimize" }));
+      }
+    }
+
+    // Setters
+    function setFps(fps) {
+      if (isRecording) return;
+      selectedFps = fps;
+      document.querySelectorAll('#fpsGroup .pill-btn').forEach(btn => {
+        btn.classList.toggle('active', parseInt(btn.dataset.fps) === fps);
+      });
+      updateMeta();
+    }
+
+    function setQuality(q) {
+      if (isRecording) return;
+      selectedQuality = q;
+      document.querySelectorAll('#qualityGroup .pill-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.q === q);
+      });
+      updateMeta();
+    }
+
+    function setAudio(a) {
+      if (isRecording) return;
+      selectedAudio = a;
+      document.querySelectorAll('#audioGroup .pill-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.audio === a);
+      });
+    }
+
+    function updateMeta() {
+      const meta = document.getElementById('recordingMeta');
+      meta.textContent = `Resolusi: ${screenResolution} | ${selectedFps} FPS | NVENC (${selectedQuality.toUpperCase()})`;
+    }
+
+    function formatTime(sec) {
+      const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+      const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${h}:${m}:${s}`;
+    }
+
+    async function toggleRecording() {
+      const btn = document.getElementById('recordToggleBtn');
+      const labelEl = document.getElementById('recActionLabel');
+
+      if (!isRecording) {
+        btn.disabled = true;
+        btn.style.opacity = "0.7";
+        if (labelEl) labelEl.textContent = "MEMPERSIAPKAN...";
+
+        const res = await callBackend({
+          action: "start",
+          params: {
+            fps: selectedFps,
+            quality: selectedQuality,
+            audio_mode: selectedAudio,
+            resolution: screenResolution
+          }
+        });
+
+        btn.disabled = false;
+        btn.style.opacity = "1";
+
+        if (res && res.status === "ok") {
+          isRecording = true;
+          btn.className = "rec-btn recording";
+          if (labelEl) {
+            labelEl.textContent = "SEDANG MEREKAM (KLIK STOP)";
+            labelEl.className = "rec-action-label recording";
+          }
+          elapsedSeconds = 0;
+          document.getElementById('timerDisplay').textContent = "00:00:00";
+          timerInterval = setInterval(() => {
+            elapsedSeconds++;
+            document.getElementById('timerDisplay').textContent = formatTime(elapsedSeconds);
+          }, 1000);
+        } else {
+          if (labelEl) {
+            labelEl.textContent = "KLIK UNTUK REKAM";
+            labelEl.className = "rec-action-label idle";
+          }
+          alert("Gagal memulai perekaman: " + ((res && res.message) ? res.message : "Periksa izin sistem"));
+        }
+      } else {
+        btn.disabled = true;
+        btn.style.opacity = "0.7";
+        if (labelEl) labelEl.textContent = "MENYIMPAN...";
+
+        const res = await callBackend({ action: "stop" });
+        btn.disabled = false;
+        btn.style.opacity = "1";
+        isRecording = false;
+        btn.className = "rec-btn idle";
+        if (labelEl) {
+          labelEl.textContent = "KLIK UNTUK REKAM";
+          labelEl.className = "rec-action-label idle";
+        }
+        clearInterval(timerInterval);
+        document.getElementById('timerDisplay').textContent = "00:00:00";
+        refreshRecordings();
+      }
+    }
+
+    async function refreshRecordings() {
+      const listEl = document.getElementById('historyList');
+      const res = await callBackend({ action: "list" });
+      if (!res || !res.files || res.files.length === 0) {
+        listEl.innerHTML = '<div class="empty-state">Belum ada rekaman layar.<br>Tekan tombol rekam untuk mulai.</div>';
+        return;
+      }
+
+      listEl.innerHTML = res.files.map(f => `
+        <div class="history-item">
+          <div class="item-header">
+            <span class="item-name" title="${f.name}">${f.name}</span>
+            <span class="item-size">${f.size_mb} MB</span>
+          </div>
+          <div class="item-date">${f.date}</div>
+          <div class="item-actions">
+            <button class="action-btn play" onclick="playVideo('${encodeURIComponent(f.path)}')">
+              ▶ Putar
+            </button>
+            <button class="action-btn del" onclick="deleteVideo('${encodeURIComponent(f.path)}')">
+              🗑 Hapus
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function openFolder() {
+      await callBackend({ action: "open_folder" });
+    }
+
+    async function playVideo(encodedPath) {
+      await callBackend({ action: "play", params: { path: decodeURIComponent(encodedPath) } });
+    }
+
+    async function deleteVideo(encodedPath) {
+      if (confirm("Hapus rekaman ini?")) {
+        await callBackend({ action: "delete", params: { path: decodeURIComponent(encodedPath) } });
+        refreshRecordings();
+      }
+    }
+
+    // Initial sync
+    async function init() {
+      const status = await callBackend({ action: "status" });
+      const labelEl = document.getElementById('recActionLabel');
+      if (status) {
+        if (status.resolution) {
+          screenResolution = status.resolution;
+        }
+        const gpuEl = document.getElementById('gpuText');
+        if (gpuEl) {
+          gpuEl.textContent = status.has_nvenc ? "NVIDIA NVENC ACTIVE" : "CPU X264 ACTIVE";
+        }
+        updateMeta();
+
+        if (status.is_recording) {
+          isRecording = true;
+          document.getElementById('recordToggleBtn').className = "rec-btn recording";
+          if (labelEl) {
+            labelEl.textContent = "SEDANG MEREKAM (KLIK STOP)";
+            labelEl.className = "rec-action-label recording";
+          }
+          elapsedSeconds = status.duration || 0;
+          document.getElementById('timerDisplay').textContent = formatTime(elapsedSeconds);
+          timerInterval = setInterval(() => {
+            elapsedSeconds++;
+            document.getElementById('timerDisplay').textContent = formatTime(elapsedSeconds);
+          }, 1000);
+        }
+      }
+      refreshRecordings();
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>

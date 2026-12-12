@@ -1,0 +1,13 @@
+[Unit]
+Description=Keep Tools volume control visible in PipeWire
+After=pipewire.service pipewire-pulse.service wireplumber.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/pw-cat --playback --format s16 --rate 48000 --channels 2 --properties=application.name=Tools -
+StandardInput=file:/dev/zero
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

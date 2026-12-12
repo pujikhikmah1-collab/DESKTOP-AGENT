@@ -1,0 +1,99 @@
+{
+  "apps": [
+    {
+      "author": "anefzaoui & Flowork OS",
+      "category": "System, Network & Utilities",
+      "category_id": "CAT-001",
+      "description": "High-Speed Multi-Segmented Download Accelerator & BitTorrent Client in Pure Rust with MCP AI Agent control.",
+      "entry": {
+        "cli": "bin/misterdownloadmanager-cli",
+        "gui": "bin/misterdownloadmanager",
+        "mcp": "bin/misterdownloadmanager-mcp"
+      },
+      "hash": "df100floworkrs",
+      "icon": "\u26a1",
+      "id": "downflow",
+      "name": "DownFlow",
+      "source_path": "apps/downflow",
+      "version": "1.0.0"
+    },
+    {
+      "id": "flowork-profile",
+      "name": "Flowork Profile",
+      "description": "Flowork Sovereign User Profile & Identity Manager",
+      "category": "Settings",
+      "version": "1.0.0",
+      "icon": "\ud83d\udc64",
+      "entry": {
+        "runner": "/opt/floworkos/bin/flowork-profile",
+        "gui": "engine/flowork_profile/ui/index.html"
+      }
+    },
+    {
+      "id": "app-manager-launcher",
+      "name": "App Manager",
+      "description": "A simple Rust launcher for Flowork Files or the system file manager",
+      "category": "Utilities",
+      "version": "0.1.0",
+      "icon": "system-file-manager",
+      "entry": {
+        "runner": "/opt/floworkos/bin/app-manager"
+      }
+    },
+    {
+      "id": "flowork-files",
+      "name": "Flowork Files",
+      "description": "A compact transparent folder and file browser for Flowork OS",
+      "category": "Utilities",
+      "version": "0.1.0",
+      "icon": "system-file-manager",
+      "source_path": "apps/flowork-files",
+      "entry": {
+        "runner": "/opt/floworkos/apps/flowork-files/bin/flowork-files",
+        "gui": "apps/flowork-files/bin/flowork-files"
+      }
+    },
+    {
+      "id": "flowork-network",
+      "name": "Flowork Network",
+      "description": "Glass-style NetworkManager connection manager",
+      "category": "Settings",
+      "version": "0.1.0",
+      "icon": "network-wired",
+      "source_path": "apps/flowork-network",
+      "entry": {
+        "runner": "/opt/floworkos/apps/flowork-network/bin/flowork-network",
+        "gui": "apps/flowork-network/bin/app.py"
+      }
+    },
+    {
+      "id": "flowork-authenticator",
+      "name": "Flowork Authenticator",
+      "description": "Local TOTP codes protected by an encrypted vault",
+      "category": "Security",
+      "version": "1.0.0",
+      "icon": "security-high",
+      "source_path": "apps/flowork-authenticator",
+      "entry": {
+        "runner": "/opt/floworkos/apps/flowork-authenticator/bin/flowork-authenticator",
+        "gui": "apps/flowork-authenticator/bin/app.py"
+      }
+    },
+    {
+      "id": "recflow",
+      "name": "RecFlow",
+      "description": "Sovereign Ultra-HD GPU Screen & Audio Recorder",
+      "category": "AudioVideo",
+      "version": "1.0.0",
+      "icon": "\ud83c\udfa5",
+      "entry": {
+        "runner": "/opt/floworkos/bin/recflow",
+        "gui": "apps/recflow/ui/index.html"
+      }
+    }
+  ],
+  "plugins": [],
+  "repo": "flowork-os/apps",
+  "updated_at": "2026-11-29T15:00:00Z",
+  "version": "2.1.0"
+}

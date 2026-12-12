@@ -1,0 +1,16 @@
+{
+  "session_id": "sovereign_session",
+  "turn": 1,
+  "timestamp_ms": 1796389263743,
+  "label": "Pre-ONNX Silero VAD Migration",
+  "files": [
+    {
+      "path": "/opt/floworkos/engine/personaplex/voice_conductor.py",
+      "sha256": "f71dcf23b89604413b88e0b9e7c49349026465019cd4ceb29eb309fcd075b2e2",
+      "size_bytes": 14404,
+      "mode": 33277,
+      "blob_name": "blob_f71dcf23b8960441.zst",
+      "action": "checkpointed"
+    }
+  ]
+}

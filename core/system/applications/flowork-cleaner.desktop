@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=F-Cleaner
+Comment=Analyze and confirm Flowork OS cleanup
+Exec=/opt/floworkos/bin/flowork-cleaner
+Icon=/opt/floworkos/icons/cleaner-broom.png
+Terminal=false
+Type=Application
+Categories=System;
+StartupNotify=false

@@ -1,0 +1,28 @@
+# Credentials and secrets
+*token*
+*vault.json*
+*.key
+*.pem
+*.pfx
+.env
+.env.*
+id_rsa
+id_ed25519
+
+# Local databases and private history
+*.db
+*.sqlite*
+history/chats/*
+screenshots/*
+connector/data/*
+
+# Internal planning documents
+*roadmap*
+*flowork.dev*
+
+# Local caches and temporary files
+.cache/
+cache/
+tmp/
+node_modules/
+dist/

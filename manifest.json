@@ -1,8 +1,8 @@
 {
   "format_version": "1.1",
-  "generated_at": "2026-12-12T23:13:58Z",
+  "generated_at": "2026-12-12T23:16:07Z",
   "version": "1.0.0",
-  "manifest_id": "40ab32896a7db00d3a33737da638256dc2dcc27172ee855236677cdddcc2b765",
+  "manifest_id": "94e203e85797e950bee88bfa1cd53b27903850313a56a489eb22f2b5f857e03c",
   "commit": "",
   "branch": "main",
   "repository": "https://github.com/flowork-os/AI-Operating-System-AI-OS-.git",
@@ -13290,7 +13290,7 @@
       "target": "/opt/floworkos/connector/bin/flowork-connector"
     },
     "core/connector/config/models.json": {
-      "sha256": "993ea35e3a8efa0efa27523022748cb1c2a32718910f0a8434ab5743a9a6a570",
+      "sha256": "938f205e3b7876fd9d75fa831828a5d1552f14f96d8d4fa5f4033415cbb3602f",
       "size": 11452,
       "mode": "664",
       "target": "/opt/floworkos/connector/config/models.json"

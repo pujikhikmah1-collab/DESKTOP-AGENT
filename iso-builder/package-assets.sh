@@ -44,6 +44,16 @@ if [ -d "runtime/models/whisper-base" ]; then
     echo "  ✓ flowork-whisper-base.tar.zst created: $(du -h "${DEST_DIR}/flowork-whisper-base.tar.zst" | cut -f1)"
 fi
 
+# 4. PersonaPlex Speech Models
+if [ -d "engine/personaplex/models" ]; then
+    echo "→ Packaging PersonaPlex Speech Models..."
+    tar --exclude='*.incomplete' --exclude='*.tmp' --exclude='*.lock' \
+        -I 'zstd -T0 -3' -cf \
+        "${DEST_DIR}/flowork-personaplex-models.tar.zst" \
+        engine/personaplex/models
+    echo "  ✓ flowork-personaplex-models.tar.zst created: $(du -h "${DEST_DIR}/flowork-personaplex-models.tar.zst" | cut -f1)"
+fi
+
 # Generate SHA256 checksums for all packages
 echo "→ Generating SHA-256 verification signatures..."
 cd "$DEST_DIR"

@@ -1,15 +1,15 @@
 {
   "format_version": "1.1",
-  "generated_at": "2026-12-12T23:16:07Z",
+  "generated_at": "2026-12-12T23:19:01Z",
   "version": "1.0.0",
-  "manifest_id": "94e203e85797e950bee88bfa1cd53b27903850313a56a489eb22f2b5f857e03c",
+  "manifest_id": "519056021dd0c163ff0493a6de37961ddb6c8cf0340c4479964e087540d58e71",
   "commit": "",
   "branch": "main",
   "repository": "https://github.com/flowork-os/AI-Operating-System-AI-OS-.git",
   "raw_base_url": "https://raw.githubusercontent.com/flowork-os/AI-Operating-System-AI-OS-/main",
   "total_files": 4202,
   "total_symlinks": 279,
-  "total_bytes": 967636780,
+  "total_bytes": 967637696,
   "files": {
     "core/.gitignore": {
       "sha256": "b639b3ceac47da8b9a5467d315d59dbf8119ff2e31bf6902d2357b3993680abb",
@@ -5274,8 +5274,8 @@
       "target": "/opt/floworkos/installer/calamares/modules/grubcfg.conf"
     },
     "core/iso-builder/package-assets.sh": {
-      "sha256": "3ac1556ae50d4e87b6ed28224c4012f366ef99007c7ad4c6de0323d4aa6c1f2c",
-      "size": 2648,
+      "sha256": "53181bcccb098e6831b0e1b08d98d6720534866ed69dda25335c378678fa209d",
+      "size": 3106,
       "mode": "775",
       "target": "/opt/floworkos/iso-builder/package-assets.sh"
     },
@@ -24840,8 +24840,8 @@
       "target": "/etc/systemd/system/flowork-sandbox-fix.path"
     },
     "iso-builder/package-assets.sh": {
-      "sha256": "3ac1556ae50d4e87b6ed28224c4012f366ef99007c7ad4c6de0323d4aa6c1f2c",
-      "size": 2648,
+      "sha256": "53181bcccb098e6831b0e1b08d98d6720534866ed69dda25335c378678fa209d",
+      "size": 3106,
       "mode": "775",
       "target": "/opt/floworkos/iso-builder/package-assets.sh"
     },

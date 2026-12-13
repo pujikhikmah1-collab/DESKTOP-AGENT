@@ -9,6 +9,7 @@ import signal
 import sys
 import json
 import time
+import shutil
 import subprocess
 import hashlib
 import re
@@ -206,6 +207,33 @@ def _apply_niri_wallpaper(file_path):
             previous_pid = int(pid_file.read_text(encoding="ascii").strip())
         except (OSError, ValueError) as error:
             raise RuntimeError(f"Could not read wallpaper renderer state: {error}") from error
+
+    if not os.path.isfile(NIRI_SWAYBG):
+        feh = shutil.which("feh")
+        if not feh:
+            raise RuntimeError("Applying a Niri wallpaper requires swaybg or feh")
+        try:
+            subprocess.run(
+                [feh, "--no-fehbg", "--bg-fill", str(wallpaper_path)],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            detail = (
+                error.stderr.strip()
+                if isinstance(error, subprocess.CalledProcessError) and error.stderr
+                else str(error)
+            )
+            raise RuntimeError(f"Could not apply Niri wallpaper with feh: {detail}") from error
+
+        apply_wallpaper_file(str(wallpaper_path), restart_service=False, niri_mode=True)
+        write_niri_wallpaper_config(wallpaper_path)
+        if previous_pid is not None:
+            _stop_managed_swaybg(previous_pid)
+        pid_file.unlink(missing_ok=True)
+        return
 
     apply_wallpaper_file(str(wallpaper_path), restart_service=False, niri_mode=True)
     write_niri_wallpaper_config(wallpaper_path)

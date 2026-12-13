@@ -750,6 +750,9 @@ fi
 
 # 22. Launch Sovereign Window Manager with Crash-Resistant Loop (Never Logout)
 echo "[Flowork Session] Launching Sovereign Window Manager on $TARGET_DISPLAY (${FLOWORK_WM_COMP_FLAG})..."
+if [ -x "$FLOWORK_OS_ROOT/apps/flowork-search/bin/flowork-search" ] && ! pgrep -x "flowork-search" >/dev/null 2>&1; then
+  (sleep 3 && "$FLOWORK_OS_ROOT/apps/flowork-search/bin/flowork-search" >/dev/null 2>&1) &
+fi
 while true; do
   xfwm4 "${FLOWORK_WM_COMP_FLAG}" "$@" || true
   sleep 1

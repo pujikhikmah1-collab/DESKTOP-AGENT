@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Flowork OS",
+  "version": "0.1.0",
+  "identifier": "org.floworkos.search",
+  "build": {
+    "devUrl": "http://localhost:5173",
+    "frontendDist": "../../../dist"
+  },
+  "app": {
+    "security": {
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$HOME/Pictures/**",
+          "$HOME/.local/share/wallpapers/**",
+          "$HOME/.config/flowork/wallpapers/**",
+          "/usr/share/backgrounds/**",
+          "/opt/floworkos/theme/wallpapers/**"
+        ]
+      }
+    },
+    "windows": [
+      {
+        "label": "main",
+        "title": "Flowork OS",
+        "width": 2560,
+        "height": 1080,
+        "visible": false,
+        "fullscreen": false,
+        "resizable": false,
+        "decorations": false,
+        "transparent": false,
+        "backgroundColor": "#040814"
+      }
+    ]
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["../../../core/assets/flowork-icon.png"]
+  }
+}

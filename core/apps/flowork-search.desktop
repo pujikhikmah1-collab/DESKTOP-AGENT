@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Flowork OS
+Comment=Flowork desktop theme with installed-app search
+Exec=/opt/floworkos/bin/flowork-launch /opt/floworkos/apps/flowork-search/bin/flowork-search
+Icon=system-search
+Terminal=false
+Categories=X-Flowork;Utility;
+StartupNotify=true
+StartupWMClass=flowork-search

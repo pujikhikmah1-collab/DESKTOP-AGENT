@@ -7,12 +7,26 @@ basic `xdg-shell` toplevel surfaces. Keyboard, pointer, and scroll input from
 the Winit window is forwarded to the focused Wayland client, and frame
 callbacks are sent after rendering.
 
+The nested prototype currently uses full repaints instead of querying EGL
+buffer age. On NVIDIA nested Wayland, `eglQuerySurface(EGL_BUFFER_AGE_EXT)`
+intermittently returned `EGL_BAD_SURFACE`; using age `0` avoids that query and
+keeps rendering correct at the cost of repainting the full output each frame.
+
 Validated `xdg_toplevel.move` requests move a window while the initiating
-pointer button is held. Initial `xdg_popup` support tracks nested popups,
-constrains their placement to the output, handles reposition requests, and
-uses Smithay's popup grabs. Popup behavior still needs manual validation.
-This is still a nested prototype: it does not take over DRM/TTY or change Niri,
-the active session, or the installed Slint desktop.
+pointer button is held. New toplevels are given an initial size based on the
+output and placed separately so multiple clients can remain visible. A
+not-yet-committed toplevel reserves its suggested initial size, preventing
+overlap when clients are created concurrently.
+`xdg_toplevel.resize` requests use a validated pointer grab and resize the
+window interactively. The current resize path clamps to a 64-pixel minimum;
+client-declared minimum and maximum size hints are not yet applied.
+
+Initial `xdg_popup` support tracks nested popups, constrains their placement
+to the output, handles reposition requests, and uses Smithay's popup grabs.
+The native popup demo has been used to validate nested popup dismissal,
+repositioning, edge placement, and keyboard focus return. This is still a
+nested prototype: it does not take over DRM/TTY or change Niri, the active
+session, or the installed Slint desktop.
 
 ## Run
 
@@ -31,14 +45,59 @@ WAYLAND_DISPLAY=wayland-2 alacritty -e sh -lc 'printf "Smithay render test\n"; s
 
 Replace the example socket with the name printed at startup. Alacritty and the
 Flowork Slint preview have both rendered successfully as nested clients.
-Validate popup placement, repositioning, outside-click dismissal, keyboard
-focus, and window movement manually before moving on to a separate DRM/TTY
-experiment.
+Use the test procedures below to validate popup behavior, keyboard focus,
+window movement, multi-window placement, and resize. Do not move on to a
+separate DRM/TTY experiment until the nested roadmap criteria are complete.
 
 To validate window movement, use a client with a titlebar or header that
 requests `xdg_toplevel.move`. Drag that header, confirm the window follows the
 pointer, and release the initiating button. A normal click inside the client
 should still work; clients without a move control will not initiate a move.
+
+## Opt-in Slint shell
+
+The installed Flowork Slint Preview can be started as the nested compositor's
+fullscreen shell client:
+
+```sh
+FLOWORK_SHELL_EXECUTABLE=/opt/floworkos/engine/flowork-slint-preview/target/debug/flowork-slint-preview \
+  cargo run --manifest-path core/engine/flowork-compositor/Cargo.toml
+```
+
+The compositor gives that process its private `WAYLAND_DISPLAY`, sets
+`FLOWORK_NESTED_SHELL=1`, and removes `NIRI_SOCKET`. The shell toplevel is
+configured fullscreen at the output origin and is excluded from ordinary
+window placement, so other clients map above it instead of beside it. In
+nested mode the Slint app does not query or control host Niri windows, and its
+power actions are disabled. The compositor creates a private Unix socket in
+`XDG_RUNTIME_DIR` (mode `0600`) and passes its path as
+`FLOWORK_NESTED_IPC_SOCKET`. The newline-delimited protocol accepts `list`,
+`focus<TAB><window-id>`, and `close<TAB><window-id>`; responses are JSON.
+The shell uses it to populate the running-app strip and focus or close nested
+applications. The shell itself is excluded from the list.
+
+The fullscreen shell was runtime-tested: searching for Alacritty and pressing
+Enter launched it on the nested socket, where it mapped above the shell.
+The IPC list, focus, and close actions were also runtime-tested against a
+nested Alacritty window. Closing the compositor window normally stops the
+shell child and removes both private sockets.
+
+## Multiple windows and resize
+
+Launch two Wayland clients using the socket printed by the compositor, for
+example the native popup demo and Alacritty in separate terminals. New clients
+receive an initial size based on the nested output and distinct positions;
+uncommitted windows reserve that initial size, so concurrent startup does not
+place both clients in the same slot. On the default test output, two clients
+were visible side by side. Click each client and type in Alacritty to check
+keyboard focus switching.
+
+The native demo's bottom-right grip requests an interactive resize. Drag it
+while holding the pointer button and confirm the demo redraws at the configured
+size. The compositor currently clamps to a 64-pixel minimum but does not yet
+honor client-declared min/max size hints. Closing a client unmaps its toplevel;
+also verify that keyboard focus returns to the remaining client after closing
+the focused one.
 
 ## Native popup demo
 
@@ -58,6 +117,15 @@ cc -std=c11 -Wall -Wextra -I"$demo_dir" core/engine/flowork-compositor/examples/
 WAYLAND_DISPLAY=wayland-2 "$demo_dir/xdg-popup-demo"
 ```
 
-Replace `wayland-2` with the socket printed by the compositor. Click the
-cyan button to open the popup, click its first row to open a nested popup, and
-click outside the popup tree to test dismissal.
+Replace `wayland-2` with the socket printed by the compositor. The demo has a
+cyan button for a normal popup and an amber button near the bottom-right of its
+surface for output-edge placement. Click the first popup row to open a nested
+popup. Click the popup's **Reposition popup (R)** row, or press `R`, to request
+repositioning between the normal and an in-view anchor. Click a blank area of
+the main surface outside the popup tree to test dismissal; the demo handles
+clicks on its own parent surface, as required by `xdg-shell`. Clicking another
+client tests compositor-driven dismissal by the popup grab. The amber button
+opens a separate popup near the bottom-right of the demo surface for edge
+placement testing. The client logs keyboard focus entries and popup
+configure/reposition events; after dismissal, press a key to confirm keyboard
+focus returned to the main surface.

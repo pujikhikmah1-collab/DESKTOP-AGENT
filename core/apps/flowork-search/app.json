@@ -1,0 +1,25 @@
+{
+  "id": "flowork-search",
+  "name": "Flowork OS",
+  "description": "Flowork desktop theme with installed-app search, calendar, and system widgets",
+  "icon": "system-search",
+  "category": "Utilities",
+  "version": "0.1.0",
+  "runtime": "rust-tauri-react",
+  "dependencies": [
+    "libglib2.0-0",
+    "libgtk-3-0",
+    "libxkbcommon0",
+    "libwayland-client0",
+    "libwebkit2gtk-4.1-0",
+    "python3",
+    "python3-gi",
+    "gir1.2-gtk-3.0",
+    "python3-pil",
+    "feh"
+  ],
+  "entry": {
+    "runner": "/opt/floworkos/apps/flowork-search/bin/flowork-search",
+    "gui": "bin/flowork-search"
+  }
+}

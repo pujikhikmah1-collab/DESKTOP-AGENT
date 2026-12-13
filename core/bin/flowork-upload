@@ -177,7 +177,7 @@ if [ "${#EXPLICIT_FILES[@]}" -gt 0 ]; then
     done
 fi
 
-# Run two-way .gitignore-driven mirror & SHA-256 Zero-Drift Gate
+# Run a non-destructive .gitignore-driven mirror & host-to-stage integrity gate
 STAGE_DIR_ENV="${STAGE_DIR}" DRY_RUN_ENV="${DRY_RUN}" python3 - <<'PYEOF'
 import os, sys, shutil, hashlib, subprocess
 
@@ -365,7 +365,7 @@ ignored = git_ignored_set(sorted(set(pc_all.keys()) | set(repo_all.keys())))
 pc_active = {k: v for k, v in pc_all.items() if k not in ignored}
 repo_active = {k: v for k, v in repo_all.items() if k not in ignored}
 
-adds, updates, deletes, oversized = [], [], [], []
+adds, updates, repo_only, oversized = [], [], [], []
 
 for rrel, (sf, is_link) in sorted(pc_active.items()):
     rf = os.path.join(stage_dir, rrel)
@@ -394,7 +394,7 @@ for rrel, (sf, is_link) in sorted(pc_active.items()):
 
 for rrel, (rf, _) in sorted(repo_active.items()):
     if rrel not in pc_active:
-        deletes.append((rrel, rf))
+        repo_only.append((rrel, rf))
 
 if oversized:
     print("  [ERROR] Files exceeding 95 MB GitHub safety limit detected (add to .gitignore):")
@@ -402,9 +402,13 @@ if oversized:
         print(f"    - {sz/1024/1024:.2f} MB  {rrel}")
     sys.exit(1)
 
-print(f"  → Mirror plan: +{len(adds)} add, ~{len(updates)} update, -{len(deletes)} delete (ignored: {len(ignored)})")
+print(
+    f"  → Mirror plan: +{len(adds)} add, ~{len(updates)} update, "
+    f"-0 delete, {len(repo_only)} staging-only file(s) preserved "
+    f"(ignored: {len(ignored)})"
+)
 if dry_run:
-    for tag, items in [("ADD", adds), ("UPDATE", updates), ("DELETE", deletes)]:
+    for tag, items in [("ADD", adds), ("UPDATE", updates), ("PRESERVE", repo_only)]:
         for item in items[:15]:
             print(f"    [{tag}] {item[0]}")
         if len(items) > 15:
@@ -420,25 +424,11 @@ for rrel, sf, rf, is_link in adds + updates:
     else:
         shutil.copy2(sf, rf)
 
-for rrel, rf in deletes:
-    if os.path.lexists(rf):
-        os.unlink(rf)
-    parent = os.path.dirname(rf)
-    while parent.startswith(stage_dir) and parent != stage_dir:
-        try:
-            if not os.listdir(parent):
-                os.rmdir(parent)
-                parent = os.path.dirname(parent)
-            else:
-                break
-        except OSError:
-            break
-
-# Zero-Drift Verification Gate
+# Host-to-stage Integrity Gate. Staging-only files are intentionally retained.
 pc_post = {k: v for k, v in collect_pc_entries().items() if k not in ignored}
 repo_post = {k: v for k, v in collect_repo_entries().items() if k not in ignored}
 drift_missing_repo = sorted(set(pc_post) - set(repo_post))
-drift_missing_pc = sorted(set(repo_post) - set(pc_post))
+repo_only_post = sorted(set(repo_post) - set(pc_post))
 drift_hash = []
 for rrel in sorted(set(pc_post) & set(repo_post)):
     sf, s_link = pc_post[rrel]
@@ -451,13 +441,16 @@ for rrel in sorted(set(pc_post) & set(repo_post)):
     elif sha256_file(sf) != sha256_file(rf):
         drift_hash.append(rrel)
 
-if drift_missing_repo or drift_missing_pc or drift_hash:
-    print(f"  [ERROR] Zero-Drift Gate FAILED: missing_in_repo={len(drift_missing_repo)}, missing_on_pc={len(drift_missing_pc)}, diff_hash={len(drift_hash)}")
-    for p in (drift_missing_repo + drift_missing_pc + drift_hash)[:15]:
+if drift_missing_repo or drift_hash:
+    print(f"  [ERROR] Host-to-stage integrity failed: missing_in_stage={len(drift_missing_repo)}, diff_hash={len(drift_hash)}")
+    for p in (drift_missing_repo + drift_hash)[:15]:
         print(f"    - {p}")
     sys.exit(1)
 
-print(f"  ✓ Zero-Drift Gate PASSED: {len(pc_post)} active files 100% SHA-256 identical to PC.")
+print(
+    f"  ✓ Host-to-stage integrity passed: {len(pc_post)} host file(s) "
+    f"SHA-256 verified; {len(repo_only_post)} staging-only file(s) preserved."
+)
 PYEOF
 
 if [ "$DRY_RUN" -eq 1 ]; then

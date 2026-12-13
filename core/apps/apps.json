@@ -67,6 +67,19 @@
       }
     },
     {
+      "id": "flowork-search",
+      "name": "Flowork OS",
+      "description": "Flowork desktop theme with installed-app search, calendar, and system widgets",
+      "category": "Utilities",
+      "version": "0.1.0",
+      "icon": "system-search",
+      "source_path": "apps/flowork-search",
+      "entry": {
+        "runner": "/opt/floworkos/apps/flowork-search/bin/flowork-search",
+        "gui": "apps/flowork-search/bin/flowork-search"
+      }
+    },
+    {
       "id": "flowork-authenticator",
       "name": "Flowork Authenticator",
       "description": "Local TOTP codes protected by an encrypted vault",

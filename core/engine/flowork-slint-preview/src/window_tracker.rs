@@ -1,4 +1,9 @@
-use std::process::Command;
+use std::{
+    io::{BufRead, BufReader, Read, Write},
+    os::unix::net::UnixStream,
+    process::Command,
+    time::Duration,
+};
 
 use serde_json::Value;
 
@@ -10,6 +15,14 @@ pub struct RunningWindow {
 }
 
 pub fn list_running_windows() -> Result<Vec<RunningWindow>, String> {
+    list_running_windows_for_mode(nested_shell_mode())
+}
+
+fn list_running_windows_for_mode(nested_shell: bool) -> Result<Vec<RunningWindow>, String> {
+    if nested_shell {
+        return parse_nested_window_response(nested_ipc_request("list", None)?);
+    }
+
     parse_running_windows(
         &serde_json::to_string(&query_niri_windows()?).map_err(|error| error.to_string())?,
     )
@@ -17,12 +30,22 @@ pub fn list_running_windows() -> Result<Vec<RunningWindow>, String> {
 
 pub fn focus_running_window(id: &str) -> Result<(), String> {
     validate_window_id(id)?;
+    if nested_shell_mode() {
+        nested_ipc_request("focus", Some(id))?;
+        return Ok(());
+    }
+
     run_niri_action(&["msg", "action", "focus-window", "--id", id])
         .map_err(|error| format!("Could not focus application window: {}", error))
 }
 
 pub fn close_running_window(id: &str) -> Result<(), String> {
     validate_window_id(id)?;
+    if nested_shell_mode() {
+        nested_ipc_request("close", Some(id))?;
+        return Ok(());
+    }
+
     let windows = query_niri_windows()?;
     let target_exists = windows.iter().any(|window| {
         window
@@ -83,6 +106,55 @@ fn validate_window_id(id: &str) -> Result<(), String> {
         return Err("Invalid Niri window id.".to_string());
     }
     Ok(())
+}
+
+fn nested_shell_mode() -> bool {
+    std::env::var_os("FLOWORK_NESTED_SHELL").is_some()
+}
+
+fn nested_ipc_request(action: &str, id: Option<&str>) -> Result<Value, String> {
+    let path = std::env::var_os("FLOWORK_NESTED_IPC_SOCKET")
+        .ok_or_else(|| "Nested compositor IPC socket is not configured.".to_string())?;
+    let mut stream = UnixStream::connect(path)
+        .map_err(|error| format!("Could not connect to nested compositor IPC: {}", error))?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .map_err(|error| format!("Could not configure nested compositor IPC: {}", error))?;
+    stream
+        .set_write_timeout(Some(Duration::from_secs(2)))
+        .map_err(|error| format!("Could not configure nested compositor IPC: {}", error))?;
+
+    let request = match id {
+        Some(id) => format!("{action}\t{id}\n"),
+        None => format!("{action}\n"),
+    };
+    stream
+        .write_all(request.as_bytes())
+        .map_err(|error| format!("Could not send nested compositor IPC request: {}", error))?;
+
+    let mut response = String::new();
+    BufReader::new(stream)
+        .take(1024 * 1024)
+        .read_line(&mut response)
+        .map_err(|error| format!("Could not read nested compositor IPC response: {}", error))?;
+    let response: Value = serde_json::from_str(&response)
+        .map_err(|error| format!("Invalid nested compositor IPC response: {}", error))?;
+    if response.get("ok").and_then(Value::as_bool) != Some(true) {
+        return Err(response
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("Nested compositor IPC request failed.")
+            .to_string());
+    }
+    Ok(response)
+}
+
+fn parse_nested_window_response(response: Value) -> Result<Vec<RunningWindow>, String> {
+    let windows = response
+        .get("windows")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "Nested compositor window data must be an array.".to_string())?;
+    parse_running_windows(&Value::Array(windows.clone()).to_string())
 }
 
 fn query_niri_windows() -> Result<Vec<Value>, String> {
@@ -205,5 +277,37 @@ mod tests {
             display_title("🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥"),
             "🔥🔥🔥🔥🔥🔥🔥🔥🔥…"
         );
+    }
+
+    #[test]
+    fn parses_nested_compositor_window_list() {
+        let windows = parse_nested_window_response(serde_json::json!({
+            "ok": true,
+            "windows": [{
+                "id": 7,
+                "title": "Editor",
+                "app_id": "code",
+                "is_focused": true
+            }]
+        }))
+        .unwrap();
+
+        assert_eq!(
+            windows,
+            vec![RunningWindow {
+                id: "7".to_string(),
+                title: "Editor".to_string(),
+                focused: true,
+            }]
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_nested_compositor_window_list() {
+        assert!(parse_nested_window_response(serde_json::json!({
+            "ok": true,
+            "windows": {}
+        }))
+        .is_err());
     }
 }

@@ -1,12 +1,17 @@
 use std::{
     collections::VecDeque,
     error::Error,
-    io,
+    fs,
+    io::{self, BufRead, BufReader, Read, Write},
+    os::unix::{fs::PermissionsExt, net::UnixListener},
+    path::PathBuf,
+    process::Command,
     sync::Arc,
     thread,
     time::{Duration, Instant},
 };
 
+use serde_json::{json, Value};
 use smithay::{
     backend::{
         allocator::dmabuf::Dmabuf,
@@ -38,6 +43,7 @@ use smithay::{
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::{
         calloop::{generic::Generic, EventLoop, Interest, Mode as CalloopMode, PostAction},
+        wayland_protocols::xdg::shell::server::xdg_toplevel,
         wayland_server::{
             backend::{ClientData, ClientId, DisconnectReason},
             protocol::{wl_buffer::WlBuffer, wl_pointer, wl_surface::WlSurface},
@@ -45,15 +51,16 @@ use smithay::{
         },
         winit::{dpi::LogicalSize, platform::pump_events::PumpStatus, window::WindowAttributes},
     },
-    utils::{Logical, Point, Rectangle, Serial, Transform},
+    utils::{Logical, Point, Rectangle, Serial, Size, Transform},
     wayland::{
         buffer::BufferHandler,
-        compositor::{CompositorClientState, CompositorHandler, CompositorState},
+        compositor::{self, CompositorClientState, CompositorHandler, CompositorState},
         dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
         output::{OutputHandler, OutputManagerState},
         seat::WaylandFocus,
         shell::xdg::{
             PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
+            XdgToplevelSurfaceData,
         },
         shm::{ShmHandler, ShmState},
     },
@@ -88,15 +95,117 @@ struct FloworkState {
     output: Output,
     space: Space<Window>,
     damage_tracker: OutputDamageTracker,
+    shell_pid: Option<u32>,
+    window_ids: Vec<(u64, Window)>,
+    next_window_id: u64,
 }
 
-struct WindowMoveGrab {
+struct SocketPathCleanup(PathBuf);
+
+impl Drop for SocketPathCleanup {
+    fn drop(&mut self) {
+        if let Err(error) = fs::remove_file(&self.0) {
+            if error.kind() != io::ErrorKind::NotFound {
+                warn!("Could not remove nested shell IPC socket: {error}");
+            }
+        }
+    }
+}
+
+struct WindowResize {
+    toplevel: ToplevelSurface,
+    edges: xdg_toplevel::ResizeEdge,
+    initial_size: Size<i32, Logical>,
+}
+
+fn window_placement_geometry(
+    location: Point<i32, Logical>,
+    geometry: Rectangle<i32, Logical>,
+    fallback_size: Size<i32, Logical>,
+) -> Rectangle<i32, Logical> {
+    if geometry.size.w > 0 && geometry.size.h > 0 {
+        Rectangle::new(location - geometry.loc, geometry.size)
+    } else {
+        Rectangle::new(location, fallback_size)
+    }
+}
+
+struct WindowInteractiveGrab {
     start_data: GrabStartData<FloworkState>,
     window: Window,
     initial_location: Point<i32, Logical>,
+    resize: Option<WindowResize>,
 }
 
-impl PointerGrab<FloworkState> for WindowMoveGrab {
+fn resized_window_geometry(
+    initial_location: Point<i32, Logical>,
+    initial_size: Size<i32, Logical>,
+    delta: Point<i32, Logical>,
+    edges: xdg_toplevel::ResizeEdge,
+) -> (Point<i32, Logical>, Size<i32, Logical>) {
+    const MIN_WINDOW_SIZE: i32 = 64;
+
+    let resize_left = matches!(
+        edges,
+        xdg_toplevel::ResizeEdge::TopLeft
+            | xdg_toplevel::ResizeEdge::Left
+            | xdg_toplevel::ResizeEdge::BottomLeft
+    );
+    let resize_right = matches!(
+        edges,
+        xdg_toplevel::ResizeEdge::TopRight
+            | xdg_toplevel::ResizeEdge::Right
+            | xdg_toplevel::ResizeEdge::BottomRight
+    );
+    let resize_top = matches!(
+        edges,
+        xdg_toplevel::ResizeEdge::TopLeft
+            | xdg_toplevel::ResizeEdge::Top
+            | xdg_toplevel::ResizeEdge::TopRight
+    );
+    let resize_bottom = matches!(
+        edges,
+        xdg_toplevel::ResizeEdge::BottomLeft
+            | xdg_toplevel::ResizeEdge::Bottom
+            | xdg_toplevel::ResizeEdge::BottomRight
+    );
+
+    let width = if resize_left {
+        initial_size.w.saturating_sub(delta.x)
+    } else if resize_right {
+        initial_size.w.saturating_add(delta.x)
+    } else {
+        initial_size.w
+    }
+    .max(MIN_WINDOW_SIZE);
+    let height = if resize_top {
+        initial_size.h.saturating_sub(delta.y)
+    } else if resize_bottom {
+        initial_size.h.saturating_add(delta.y)
+    } else {
+        initial_size.h
+    }
+    .max(MIN_WINDOW_SIZE);
+
+    let location = (
+        initial_location.x
+            + if resize_left {
+                initial_size.w - width
+            } else {
+                0
+            },
+        initial_location.y
+            + if resize_top {
+                initial_size.h - height
+            } else {
+                0
+            },
+    )
+        .into();
+    (location, (width, height).into())
+}
+
+impl PointerGrab<FloworkState> for WindowInteractiveGrab {
     fn motion(
         &mut self,
         data: &mut FloworkState,
@@ -105,13 +214,33 @@ impl PointerGrab<FloworkState> for WindowMoveGrab {
         event: &MotionEvent,
     ) {
         let delta = (event.location - self.start_data.location).to_i32_round();
-        data.space
-            .map_element(self.window.clone(), self.initial_location + delta, false);
+        let location = if let Some(resize) = &self.resize {
+            let (location, size) = resized_window_geometry(
+                self.initial_location,
+                resize.initial_size,
+                delta,
+                resize.edges,
+            );
+            data.space.map_element(self.window.clone(), location, false);
+            resize.toplevel.with_pending_state(|state| {
+                state.size = Some(size);
+                state.states.set(xdg_toplevel::State::Resizing);
+            });
+            resize.toplevel.send_pending_configure();
+            location
+        } else {
+            let location = self.initial_location + delta;
+            data.space.map_element(self.window.clone(), location, false);
+            location
+        };
+        let location_delta = location - self.initial_location;
         let focus = self
             .start_data
             .focus
             .as_ref()
-            .map(|(surface, location)| (surface.clone(), *location + delta.to_f64()));
+            .map(|(surface, focus_location)| {
+                (surface.clone(), *focus_location + location_delta.to_f64())
+            });
         handle.motion(data, focus, event);
     }
 
@@ -221,10 +350,230 @@ impl PointerGrab<FloworkState> for WindowMoveGrab {
         &self.start_data
     }
 
-    fn unset(&mut self, _data: &mut FloworkState) {}
+    fn unset(&mut self, _data: &mut FloworkState) {
+        if let Some(resize) = &self.resize {
+            resize.toplevel.with_pending_state(|state| {
+                state.states.unset(xdg_toplevel::State::Resizing);
+            });
+            resize.toplevel.send_pending_configure();
+        }
+    }
 }
 
 impl FloworkState {
+    fn initial_window_size(&self) -> Option<Size<i32, Logical>> {
+        const MARGIN: i32 = 48;
+        const MIN_WINDOW_WIDTH: i32 = 320;
+        const MIN_WINDOW_HEIGHT: i32 = 240;
+
+        let output_geometry = self.space.output_geometry(&self.output)?;
+        if output_geometry.size.w <= 0 || output_geometry.size.h <= 0 {
+            return None;
+        }
+
+        let width = (output_geometry.size.w.saturating_sub(MARGIN * 3) / 2).max(MIN_WINDOW_WIDTH);
+        let height = output_geometry
+            .size
+            .h
+            .saturating_sub(MARGIN * 2)
+            .max(MIN_WINDOW_HEIGHT);
+        Some((width, height).into())
+    }
+
+    fn initial_shell_window_size(&self) -> Option<Size<i32, Logical>> {
+        let size = self.space.output_geometry(&self.output)?.size;
+        (size.w > 0 && size.h > 0).then_some(size)
+    }
+
+    fn is_shell_window(&self, window: &Window) -> bool {
+        let Some(expected_pid) = self.shell_pid.and_then(|pid| i32::try_from(pid).ok()) else {
+            return false;
+        };
+        window
+            .wl_surface()
+            .and_then(|surface| surface.client())
+            .and_then(|client| client.get_credentials(&self.display_handle).ok())
+            .is_some_and(|credentials| credentials.pid == expected_pid)
+    }
+
+    fn nested_windows(&self) -> Vec<Value> {
+        self.space
+            .elements()
+            .filter(|window| !self.is_shell_window(window))
+            .filter_map(|window| {
+                let id = self
+                    .window_ids
+                    .iter()
+                    .find(|(_, tracked_window)| tracked_window == window)
+                    .map(|(id, _)| *id)?;
+                let surface = window.wl_surface()?;
+                let (title, app_id) = compositor::with_states(&surface, |states| {
+                    let attributes = states
+                        .data_map
+                        .get::<XdgToplevelSurfaceData>()
+                        .expect("xdg_toplevel surface has role attributes")
+                        .lock()
+                        .expect("xdg_toplevel attributes lock is not poisoned");
+                    (attributes.title.clone(), attributes.app_id.clone())
+                });
+                let app_id = app_id
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or_else(|| {
+                        title
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|value| !value.is_empty())
+                            .unwrap_or("Application")
+                            .to_string()
+                    });
+                let title = title
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .unwrap_or(&app_id);
+                let focused = self
+                    .seat
+                    .get_keyboard()
+                    .and_then(|keyboard| keyboard.current_focus())
+                    .is_some_and(|focus| focus.id() == surface.id());
+
+                Some(json!({
+                    "id": id,
+                    "title": title,
+                    "app_id": app_id,
+                    "is_focused": focused,
+                }))
+            })
+            .collect()
+    }
+
+    fn handle_nested_window_action(&mut self, action: &str, raw_id: &str) -> Result<(), String> {
+        if raw_id.is_empty() || !raw_id.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err("Invalid nested window id.".to_string());
+        }
+        let id = raw_id
+            .parse::<u64>()
+            .map_err(|error| format!("Invalid nested window id: {error}"))?;
+        let window = self
+            .window_ids
+            .iter()
+            .find(|(window_id, _)| *window_id == id)
+            .map(|(_, window)| window.clone())
+            .ok_or_else(|| "Application window is no longer open.".to_string())?;
+        let location = self
+            .space
+            .element_location(&window)
+            .ok_or_else(|| "Application window is no longer open.".to_string())?;
+
+        match action {
+            "focus" => {
+                let surface = window
+                    .wl_surface()
+                    .map(|surface| surface.into_owned())
+                    .ok_or_else(|| "Application surface is no longer open.".to_string())?;
+                self.space.map_element(window, location, true);
+                let keyboard = self
+                    .seat
+                    .get_keyboard()
+                    .ok_or_else(|| "Nested keyboard is unavailable.".to_string())?;
+                keyboard.set_focus(
+                    self,
+                    Some(surface),
+                    smithay::utils::SERIAL_COUNTER.next_serial(),
+                );
+                Ok(())
+            }
+            "close" => {
+                let toplevel = window
+                    .toplevel()
+                    .ok_or_else(|| "Application window is no longer open.".to_string())?;
+                toplevel.send_close();
+                Ok(())
+            }
+            _ => Err("Unsupported nested window action.".to_string()),
+        }
+    }
+
+    fn handle_nested_ipc_request(&mut self, request: &str) -> Value {
+        let mut fields = request.split('\t');
+        let Some(action) = fields.next() else {
+            return json!({"ok": false, "error": "Empty nested IPC request."});
+        };
+
+        match (action, fields.next(), fields.next()) {
+            ("list", None, None) => json!({
+                "ok": true,
+                "windows": self.nested_windows(),
+            }),
+            ("focus" | "close", Some(id), None) => {
+                match self.handle_nested_window_action(action, id) {
+                    Ok(()) => json!({"ok": true}),
+                    Err(error) => json!({"ok": false, "error": error}),
+                }
+            }
+            _ => json!({"ok": false, "error": "Invalid nested IPC request."}),
+        }
+    }
+
+    fn new_window_location(&self) -> Point<i32, Logical> {
+        const MARGIN: i32 = 48;
+        const MIN_WINDOW_WIDTH: i32 = 320;
+        const MIN_WINDOW_HEIGHT: i32 = 240;
+
+        let Some(output_geometry) = self.space.output_geometry(&self.output) else {
+            return (MARGIN, MARGIN).into();
+        };
+        let output_right = output_geometry.loc.x + output_geometry.size.w;
+        let output_bottom = output_geometry.loc.y + output_geometry.size.h;
+        let fallback_size = self
+            .initial_window_size()
+            .unwrap_or((MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT).into());
+        let windows = self
+            .space
+            .elements()
+            .filter(|window| !self.is_shell_window(window))
+            .filter_map(|window| {
+                let location = self.space.element_location(window)?;
+                let geometry = window.geometry();
+                Some(window_placement_geometry(location, geometry, fallback_size))
+            })
+            .collect::<Vec<_>>();
+
+        let Some(rightmost) = windows
+            .iter()
+            .max_by_key(|geometry| geometry.loc.x + geometry.size.w)
+        else {
+            return (
+                output_geometry.loc.x + MARGIN,
+                output_geometry.loc.y + MARGIN,
+            )
+                .into();
+        };
+
+        let next_x = rightmost.loc.x + rightmost.size.w + MARGIN;
+        if next_x + MIN_WINDOW_WIDTH <= output_right {
+            return (next_x, rightmost.loc.y).into();
+        }
+
+        let next_y = windows
+            .iter()
+            .map(|geometry| geometry.loc.y + geometry.size.h)
+            .max()
+            .unwrap_or(output_geometry.loc.y)
+            + MARGIN;
+        if next_y + MIN_WINDOW_HEIGHT <= output_bottom {
+            return (output_geometry.loc.x + MARGIN, next_y).into();
+        }
+
+        warn!("No non-overlapping slot for a new toplevel; placing it with a visible offset.");
+        let offset = MARGIN * (windows.len() as i32 % 4 + 1);
+        (
+            output_geometry.loc.x + offset,
+            output_geometry.loc.y + offset,
+        )
+            .into()
+    }
+
     fn remember_input_serial(&mut self, serial: Serial, focus: Option<WlSurface>) {
         if let Some(focus) = focus {
             self.input_serials.push_back((serial, focus));
@@ -505,8 +854,44 @@ impl XdgShellHandler for FloworkState {
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         let window = Window::new_wayland_window(surface);
+        let is_shell_window = self.is_shell_window(&window);
+        if !is_shell_window {
+            let id = self.next_window_id;
+            self.next_window_id = self.next_window_id.saturating_add(1);
+            self.window_ids.push((id, window.clone()));
+        }
+        let initial_size = if is_shell_window {
+            self.initial_shell_window_size()
+        } else {
+            self.initial_window_size()
+        };
+        if let (Some(toplevel), Some(size)) = (window.toplevel(), initial_size) {
+            toplevel.with_pending_state(|state| {
+                state.size = Some(size);
+                if is_shell_window {
+                    state.states.set(xdg_toplevel::State::Fullscreen);
+                }
+            });
+            info!("Requesting initial xdg_toplevel size {}x{}", size.w, size.h);
+        }
         let focus_surface = window.wl_surface().map(|surface| surface.into_owned());
-        self.space.map_element(window, (48, 48), true);
+        let location = if is_shell_window {
+            self.space
+                .output_geometry(&self.output)
+                .map(|geometry| geometry.loc)
+                .unwrap_or_default()
+        } else {
+            self.new_window_location()
+        };
+        if is_shell_window {
+            info!(
+                "Mapping shell xdg_toplevel at {},{}",
+                location.x, location.y
+            );
+        } else {
+            info!("Mapping xdg_toplevel at {},{}", location.x, location.y);
+        }
+        self.space.map_element(window, location, true);
         if let Some(surface) = focus_surface {
             let keyboard = self
                 .seat
@@ -559,6 +944,108 @@ impl XdgShellHandler for FloworkState {
         surface.send_repositioned(token);
     }
 
+    fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        let wl_surface = surface.wl_surface().clone();
+        let window = self
+            .space
+            .elements()
+            .find(|window| window.wl_surface().as_deref() == Some(&wl_surface))
+            .cloned();
+        self.window_ids.retain(|(_, tracked_window)| {
+            tracked_window.wl_surface().as_deref() != Some(&wl_surface)
+        });
+        if let Some(window) = window {
+            self.space.unmap_elem(&window);
+            info!("Unmapped destroyed xdg_toplevel");
+        }
+
+        let keyboard = self
+            .seat
+            .get_keyboard()
+            .expect("nested seat keyboard was initialized");
+        if keyboard
+            .current_focus()
+            .is_some_and(|focus| focus.same_client_as(&wl_surface.id()))
+        {
+            let focus = self
+                .space
+                .elements()
+                .rev()
+                .find_map(|window| window.wl_surface().map(|surface| surface.into_owned()));
+            keyboard.set_focus(self, focus, smithay::utils::SERIAL_COUNTER.next_serial());
+        }
+    }
+
+    fn resize_request(
+        &mut self,
+        surface: ToplevelSurface,
+        _seat: smithay::reexports::wayland_server::protocol::wl_seat::WlSeat,
+        serial: Serial,
+        edges: xdg_toplevel::ResizeEdge,
+    ) {
+        if matches!(edges, xdg_toplevel::ResizeEdge::None) {
+            warn!("Ignoring toplevel resize request without a resize edge.");
+            return;
+        }
+        if !self.pointer.has_grab(serial) {
+            warn!("Ignoring toplevel resize request with an invalid pointer serial.");
+            return;
+        }
+
+        let Some(start_data) = self.pointer.grab_start_data() else {
+            warn!("Ignoring toplevel resize request without pointer grab start data.");
+            return;
+        };
+        let Some((focus, _)) = start_data.focus.as_ref() else {
+            warn!("Ignoring toplevel resize request without pointer focus.");
+            return;
+        };
+        if !focus.same_client_as(&surface.wl_surface().id()) {
+            warn!("Ignoring toplevel resize request from a client without pointer focus.");
+            return;
+        }
+
+        let Some(window) = self
+            .space
+            .elements()
+            .find(|window| window.wl_surface().as_deref() == Some(surface.wl_surface()))
+            .cloned()
+        else {
+            warn!("Ignoring toplevel resize request for an unmapped window.");
+            return;
+        };
+        let Some(initial_location) = self.space.element_location(&window) else {
+            warn!("Ignoring toplevel resize request for a window outside the desktop space.");
+            return;
+        };
+        let initial_size = window.geometry().size;
+        if initial_size.w <= 0 || initial_size.h <= 0 {
+            warn!("Ignoring toplevel resize request for a window without a committed size.");
+            return;
+        }
+
+        info!(
+            "Starting xdg_toplevel resize from {}x{} at {edges:?}",
+            initial_size.w, initial_size.h
+        );
+        let pointer = self.pointer.clone();
+        pointer.set_grab(
+            self,
+            WindowInteractiveGrab {
+                start_data,
+                window,
+                initial_location,
+                resize: Some(WindowResize {
+                    toplevel: surface,
+                    edges,
+                    initial_size,
+                }),
+            },
+            serial,
+            Focus::Keep,
+        );
+    }
+
     fn move_request(
         &mut self,
         surface: ToplevelSurface,
@@ -600,10 +1087,11 @@ impl XdgShellHandler for FloworkState {
         let pointer = self.pointer.clone();
         pointer.set_grab(
             self,
-            WindowMoveGrab {
+            WindowInteractiveGrab {
                 start_data,
                 window,
                 initial_location,
+                resize: None,
             },
             serial,
             Focus::Keep,
@@ -738,6 +1226,90 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut space = Space::default();
     space.map_output(&output, (0, 0));
     let damage_tracker = OutputDamageTracker::from_output(&output);
+    let shell_executable = std::env::var_os("FLOWORK_SHELL_EXECUTABLE");
+    let mut _ipc_socket_cleanup = None;
+    let ipc_socket_path = if shell_executable.is_some() {
+        let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .ok_or("XDG_RUNTIME_DIR is required for nested shell IPC")?;
+        let path = runtime_dir.join(format!("flowork-nested-{}.sock", std::process::id()));
+        let listener = UnixListener::bind(&path)?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+        listener.set_nonblocking(true)?;
+        _ipc_socket_cleanup = Some(SocketPathCleanup(path.clone()));
+        loop_handle.insert_source(
+            Generic::new(listener, Interest::READ, CalloopMode::Level),
+            |_, listener, state| loop {
+                let (mut stream, _) = match listener.accept() {
+                    Ok(connection) => connection,
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                        break Ok(PostAction::Continue)
+                    }
+                    Err(error) => {
+                        warn!("Could not accept nested shell IPC client: {error}");
+                        break Ok(PostAction::Continue);
+                    }
+                };
+                let _ = stream.set_read_timeout(Some(Duration::from_millis(100)));
+                let _ = stream.set_write_timeout(Some(Duration::from_millis(100)));
+                let response = match stream.try_clone() {
+                    Ok(reader_stream) => {
+                        let mut request = String::new();
+                        match BufReader::new(reader_stream)
+                            .take(4096)
+                            .read_line(&mut request)
+                        {
+                            Ok(0) => json!({
+                                "ok": false,
+                                "error": "Empty nested IPC request.",
+                            }),
+                            Ok(_) => state
+                                .handle_nested_ipc_request(request.trim_end_matches(['\r', '\n'])),
+                            Err(error) => {
+                                warn!("Could not read nested shell IPC request: {error}");
+                                json!({
+                                    "ok": false,
+                                    "error": "Could not read nested IPC request.",
+                                })
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        warn!("Could not prepare nested shell IPC response: {error}");
+                        continue;
+                    }
+                };
+                match serde_json::to_vec(&response) {
+                    Ok(mut bytes) => {
+                        bytes.push(b'\n');
+                        if let Err(error) = stream.write_all(&bytes) {
+                            warn!("Could not write nested shell IPC response: {error}");
+                        }
+                    }
+                    Err(error) => warn!("Could not encode nested shell IPC response: {error}"),
+                }
+            },
+        )?;
+        Some(path)
+    } else {
+        None
+    };
+    let mut shell_child = if let Some(executable) = shell_executable {
+        let mut command = Command::new(&executable);
+        command
+            .env("WAYLAND_DISPLAY", &socket_name)
+            .env("FLOWORK_NESTED_SHELL", "1")
+            .env_remove("NIRI_SOCKET");
+        if let Some(path) = &ipc_socket_path {
+            command.env("FLOWORK_NESTED_IPC_SOCKET", path);
+        }
+        let child = command.spawn()?;
+        info!("Started nested shell client pid={}", child.id());
+        Some(child)
+    } else {
+        None
+    };
+
     let mut state = FloworkState {
         display_handle: display_handle.clone(),
         backend,
@@ -755,6 +1327,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         output,
         space,
         damage_tracker,
+        shell_pid: shell_child.as_ref().map(|child| child.id()),
+        window_ids: Vec::new(),
+        next_window_id: 1,
     };
 
     info!("Nested Wayland socket ready: {socket_name}");
@@ -786,7 +1361,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         state.space.refresh();
         state.popup_manager.cleanup();
-        let age = state.backend.buffer_age().unwrap_or(0);
+        // Avoid NVIDIA's failing buffer-age query; age zero forces a full repaint.
+        let age = 0;
         let (renderer, mut framebuffer) = state.backend.bind()?;
         let elements =
             space_render_elements::<_, Window, _>(renderer, [&state.space], &state.output, 1.0)?;
@@ -818,5 +1394,60 @@ fn main() -> Result<(), Box<dyn Error>> {
         thread::sleep(Duration::from_millis(12));
     }
 
+    if let Some(child) = shell_child.as_mut() {
+        if child.try_wait()?.is_none() {
+            child.kill()?;
+        }
+        let _ = child.wait()?;
+    }
+
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resizing_top_left_keeps_the_opposite_corner_fixed() {
+        let initial_location = (100, 120).into();
+        let initial_size = (400, 300).into();
+        let (location, size) = resized_window_geometry(
+            initial_location,
+            initial_size,
+            (50, 25).into(),
+            xdg_toplevel::ResizeEdge::TopLeft,
+        );
+
+        assert_eq!(location, (150, 145).into());
+        assert_eq!(size, (350, 275).into());
+        assert_eq!(location.x + size.w, initial_location.x + initial_size.w);
+        assert_eq!(location.y + size.h, initial_location.y + initial_size.h);
+    }
+
+    #[test]
+    fn resizing_clamps_to_the_minimum_without_moving_the_fixed_edge() {
+        let initial_location = (100, 120).into();
+        let initial_size = (300, 240).into();
+        let (location, size) = resized_window_geometry(
+            initial_location,
+            initial_size,
+            (500, 0).into(),
+            xdg_toplevel::ResizeEdge::Left,
+        );
+
+        assert_eq!(size.w, 64);
+        assert_eq!(location.x + size.w, initial_location.x + initial_size.w);
+    }
+
+    #[test]
+    fn uncommitted_toplevels_reserve_their_initial_slot() {
+        let location = (48, 48).into();
+        let geometry = Rectangle::new((0, 0).into(), (0, 0).into());
+
+        assert_eq!(
+            window_placement_geometry(location, geometry, (1012, 758).into()),
+            Rectangle::new(location, (1012, 758).into())
+        );
+    }
 }

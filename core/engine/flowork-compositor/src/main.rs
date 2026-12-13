@@ -1,4 +1,5 @@
 use std::{
+    collections::VecDeque,
     error::Error,
     io,
     sync::Arc,
@@ -11,7 +12,8 @@ use smithay::{
         allocator::dmabuf::Dmabuf,
         input::{
             AbsolutePositionEvent, Axis, AxisSource, ButtonState as BackendButtonState, Event,
-            InputEvent, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent,
+            InputEvent, KeyState as BackendKeyState, KeyboardKeyEvent, PointerAxisEvent,
+            PointerButtonEvent,
         },
         renderer::{
             damage::OutputDamageTracker, gles::GlesRenderer, utils::on_commit_buffer_handler,
@@ -21,12 +23,16 @@ use smithay::{
     },
     delegate_compositor, delegate_output, delegate_seat, delegate_shm, delegate_xdg_shell,
     desktop::{
+        find_popup_root_surface, get_popup_toplevel_coords,
         space::{space_render_elements, Space},
-        Window, WindowSurfaceType,
+        PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, Window, WindowSurfaceType,
     },
     input::{
         keyboard::{FilterResult, XkbConfig},
-        pointer::{AxisFrame, ButtonEvent, MotionEvent, PointerHandle},
+        pointer::{
+            AxisFrame, ButtonEvent, Focus, GrabStartData, MotionEvent, PointerGrab, PointerHandle,
+            PointerInnerHandle, RelativeMotionEvent,
+        },
         Seat, SeatHandler, SeatState,
     },
     output::{Mode, Output, PhysicalProperties, Subpixel},
@@ -35,11 +41,11 @@ use smithay::{
         wayland_server::{
             backend::{ClientData, ClientId, DisconnectReason},
             protocol::{wl_buffer::WlBuffer, wl_pointer, wl_surface::WlSurface},
-            Client, Display, DisplayHandle,
+            Client, Display, DisplayHandle, Resource,
         },
         winit::{dpi::LogicalSize, platform::pump_events::PumpStatus, window::WindowAttributes},
     },
-    utils::Transform,
+    utils::{Logical, Point, Rectangle, Serial, Transform},
     wayland::{
         buffer::BufferHandler,
         compositor::{CompositorClientState, CompositorHandler, CompositorState},
@@ -77,12 +83,215 @@ struct FloworkState {
     seat_state: SeatState<Self>,
     seat: Seat<Self>,
     pointer: PointerHandle<Self>,
+    popup_manager: PopupManager,
+    input_serials: VecDeque<(Serial, WlSurface)>,
     output: Output,
     space: Space<Window>,
     damage_tracker: OutputDamageTracker,
 }
 
+struct WindowMoveGrab {
+    start_data: GrabStartData<FloworkState>,
+    window: Window,
+    initial_location: Point<i32, Logical>,
+}
+
+impl PointerGrab<FloworkState> for WindowMoveGrab {
+    fn motion(
+        &mut self,
+        data: &mut FloworkState,
+        handle: &mut PointerInnerHandle<'_, FloworkState>,
+        _focus: Option<(WlSurface, Point<f64, Logical>)>,
+        event: &MotionEvent,
+    ) {
+        let delta = (event.location - self.start_data.location).to_i32_round();
+        data.space
+            .map_element(self.window.clone(), self.initial_location + delta, false);
+        let focus = self
+            .start_data
+            .focus
+            .as_ref()
+            .map(|(surface, location)| (surface.clone(), *location + delta.to_f64()));
+        handle.motion(data, focus, event);
+    }
+
+    fn relative_motion(
+        &mut self,
+        data: &mut FloworkState,
+        handle: &mut PointerInnerHandle<'_, FloworkState>,
+        _focus: Option<(WlSurface, Point<f64, Logical>)>,
+        event: &RelativeMotionEvent,
+    ) {
+        handle.relative_motion(data, None, event);
+    }
+
+    fn button(
+        &mut self,
+        data: &mut FloworkState,
+        handle: &mut PointerInnerHandle<'_, FloworkState>,
+        event: &ButtonEvent,
+    ) {
+        handle.button(data, event);
+        if event.button == self.start_data.button && event.state == BackendButtonState::Released {
+            handle.unset_grab(self, data, event.serial, event.time, false);
+        }
+    }
+
+    fn axis(
+        &mut self,
+        _data: &mut FloworkState,
+        _handle: &mut PointerInnerHandle<'_, FloworkState>,
+        _details: AxisFrame,
+    ) {
+    }
+
+    fn frame(
+        &mut self,
+        data: &mut FloworkState,
+        handle: &mut PointerInnerHandle<'_, FloworkState>,
+    ) {
+        handle.frame(data);
+    }
+
+    fn gesture_swipe_begin(
+        &mut self,
+        _data: &mut FloworkState,
+        _handle: &mut PointerInnerHandle<'_, FloworkState>,
+        _event: &smithay::input::pointer::GestureSwipeBeginEvent,
+    ) {
+    }
+
+    fn gesture_swipe_update(
+        &mut self,
+        _data: &mut FloworkState,
+        _handle: &mut PointerInnerHandle<'_, FloworkState>,
+        _event: &smithay::input::pointer::GestureSwipeUpdateEvent,
+    ) {
+    }
+
+    fn gesture_swipe_end(
+        &mut self,
+        _data: &mut FloworkState,
+        _handle: &mut PointerInnerHandle<'_, FloworkState>,
+        _event: &smithay::input::pointer::GestureSwipeEndEvent,
+    ) {
+    }
+
+    fn gesture_pinch_begin(
+        &mut self,
+        _data: &mut FloworkState,
+        _handle: &mut PointerInnerHandle<'_, FloworkState>,
+        _event: &smithay::input::pointer::GesturePinchBeginEvent,
+    ) {
+    }
+
+    fn gesture_pinch_update(
+        &mut self,
+        _data: &mut FloworkState,
+        _handle: &mut PointerInnerHandle<'_, FloworkState>,
+        _event: &smithay::input::pointer::GesturePinchUpdateEvent,
+    ) {
+    }
+
+    fn gesture_pinch_end(
+        &mut self,
+        _data: &mut FloworkState,
+        _handle: &mut PointerInnerHandle<'_, FloworkState>,
+        _event: &smithay::input::pointer::GesturePinchEndEvent,
+    ) {
+    }
+
+    fn gesture_hold_begin(
+        &mut self,
+        _data: &mut FloworkState,
+        _handle: &mut PointerInnerHandle<'_, FloworkState>,
+        _event: &smithay::input::pointer::GestureHoldBeginEvent,
+    ) {
+    }
+
+    fn gesture_hold_end(
+        &mut self,
+        _data: &mut FloworkState,
+        _handle: &mut PointerInnerHandle<'_, FloworkState>,
+        _event: &smithay::input::pointer::GestureHoldEndEvent,
+    ) {
+    }
+
+    fn start_data(&self) -> &GrabStartData<FloworkState> {
+        &self.start_data
+    }
+
+    fn unset(&mut self, _data: &mut FloworkState) {}
+}
+
 impl FloworkState {
+    fn remember_input_serial(&mut self, serial: Serial, focus: Option<WlSurface>) {
+        if let Some(focus) = focus {
+            self.input_serials.push_back((serial, focus));
+            if self.input_serials.len() > 128 {
+                let _ = self.input_serials.pop_front();
+            }
+        }
+    }
+
+    fn has_input_serial_from_client(&self, serial: Serial, surface: &WlSurface) -> bool {
+        self.input_serials
+            .iter()
+            .rev()
+            .find(|(candidate, _)| *candidate == serial)
+            .is_some_and(|(_, focus)| focus.same_client_as(&surface.id()))
+    }
+
+    fn popup_geometry(
+        &self,
+        surface: &PopupSurface,
+        positioner: PositionerState,
+    ) -> Option<Rectangle<i32, Logical>> {
+        let popup = PopupKind::Xdg(surface.clone());
+        let root_surface = find_popup_root_surface(&popup).ok()?;
+        let parent_surface = surface.get_parent_surface()?;
+        let window = self
+            .space
+            .elements()
+            .find(|window| window.wl_surface().as_deref() == Some(&root_surface))?;
+        let window_location = self.space.element_location(window)?;
+        let parent_offset = if parent_surface == root_surface {
+            Point::from((0, 0))
+        } else {
+            let parent_popup = self.popup_manager.find_popup(&parent_surface)?;
+            get_popup_toplevel_coords(&parent_popup)
+        };
+        let parent_geometry_location = window_location + parent_offset;
+        let output_geometry = self.space.output_geometry(&self.output)?;
+        let output_bounds = Rectangle::new(
+            output_geometry.loc - parent_geometry_location,
+            output_geometry.size,
+        );
+
+        Some(positioner.get_unconstrained_geometry(output_bounds))
+    }
+
+    fn surface_under(
+        &self,
+        location: Point<f64, Logical>,
+    ) -> Option<(Window, WlSurface, Point<i32, Logical>)> {
+        self.space.elements().rev().find_map(|window| {
+            let window_location = self.space.element_location(window)?;
+            let render_location = window_location - window.geometry().loc;
+            let mut bounding_box = window.bbox_with_popups();
+            bounding_box.loc += render_location;
+            if !bounding_box.to_f64().contains(location) {
+                return None;
+            }
+
+            window
+                .surface_under(location - render_location.to_f64(), WindowSurfaceType::ALL)
+                .map(|(surface, surface_location)| {
+                    (window.clone(), surface, surface_location + render_location)
+                })
+        })
+    }
+
     fn handle_input(&mut self, event: InputEvent<WinitInput>) {
         match event {
             InputEvent::Keyboard { event } => {
@@ -91,6 +300,9 @@ impl FloworkState {
                     .get_keyboard()
                     .expect("nested seat keyboard was initialized");
                 let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+                if event.state() == BackendKeyState::Pressed {
+                    self.remember_input_serial(serial, keyboard.current_focus());
+                }
                 let time = Event::time_msec(&event);
                 let _ = keyboard.input(
                     self,
@@ -108,15 +320,8 @@ impl FloworkState {
                 let location =
                     event.position_transformed(output_geometry.size) + output_geometry.loc.to_f64();
                 let under = self
-                    .space
-                    .element_under(location)
-                    .and_then(|(window, window_loc)| {
-                        window
-                            .surface_under(location - window_loc.to_f64(), WindowSurfaceType::ALL)
-                            .map(|(surface, surface_loc)| {
-                                (surface, surface_loc.to_f64() + window_loc.to_f64())
-                            })
-                    });
+                    .surface_under(location)
+                    .map(|(_, surface, surface_location)| (surface, surface_location.to_f64()));
                 let pointer = self.pointer.clone();
                 pointer.motion(
                     self,
@@ -132,22 +337,12 @@ impl FloworkState {
             InputEvent::PointerButton { event } => {
                 let serial = smithay::utils::SERIAL_COUNTER.next_serial();
                 let pointer = self.pointer.clone();
+                let mut keyboard_focus = None;
                 if event.state() == BackendButtonState::Pressed {
-                    let window = self
-                        .space
-                        .element_under(pointer.current_location())
-                        .map(|(window, _)| window.clone());
-                    if let Some(window) = window {
+                    self.remember_input_serial(serial, pointer.current_focus());
+                    if let Some((window, _, _)) = self.surface_under(pointer.current_location()) {
                         self.space.raise_element(&window, true);
-                        if let Some(surface) =
-                            window.wl_surface().map(|surface| surface.into_owned())
-                        {
-                            let keyboard = self
-                                .seat
-                                .get_keyboard()
-                                .expect("nested seat keyboard was initialized");
-                            keyboard.set_focus(self, Some(surface), serial);
-                        }
+                        keyboard_focus = window.wl_surface().map(|surface| surface.into_owned());
                     }
                 }
 
@@ -164,6 +359,13 @@ impl FloworkState {
                     },
                 );
                 pointer.frame(self);
+                if event.state() == BackendButtonState::Pressed {
+                    let keyboard = self
+                        .seat
+                        .get_keyboard()
+                        .expect("nested seat keyboard was initialized");
+                    keyboard.set_focus(self, keyboard_focus, serial);
+                }
             }
             InputEvent::PointerAxis { event } => {
                 let source = event.source();
@@ -258,6 +460,7 @@ impl CompositorHandler for FloworkState {
 
     fn commit(&mut self, surface: &WlSurface) {
         on_commit_buffer_handler::<Self>(surface);
+        self.popup_manager.commit(surface);
 
         if let Some(window) = self
             .space
@@ -317,27 +520,143 @@ impl XdgShellHandler for FloworkState {
         }
     }
 
-    fn new_popup(&mut self, surface: PopupSurface, _positioner: PositionerState) {
-        warn!("Popup surfaces are not supported in this initial prototype; dismissing popup.");
-        surface.send_popup_done();
+    fn new_popup(&mut self, surface: PopupSurface, positioner: PositionerState) {
+        if let Err(error) = self
+            .popup_manager
+            .track_popup(PopupKind::Xdg(surface.clone()))
+        {
+            warn!("Could not track xdg_popup: {error}");
+            surface.send_popup_done();
+            return;
+        }
+
+        let geometry = self
+            .popup_geometry(&surface, positioner)
+            .unwrap_or_else(|| {
+                warn!("Could not constrain xdg_popup to its output; using the requested geometry.");
+                positioner.get_geometry()
+            });
+        surface.with_pending_state(|state| state.geometry = geometry);
+        if let Err(error) = surface.send_configure() {
+            warn!("Could not configure xdg_popup: {error}");
+            surface.send_popup_done();
+        }
     }
 
     fn reposition_request(
         &mut self,
         surface: PopupSurface,
-        _positioner: PositionerState,
+        positioner: PositionerState,
         token: u32,
     ) {
+        let geometry = self
+            .popup_geometry(&surface, positioner)
+            .unwrap_or_else(|| {
+                warn!("Could not constrain repositioned xdg_popup; using the requested geometry.");
+                positioner.get_geometry()
+            });
+        surface.with_pending_state(|state| state.geometry = geometry);
         surface.send_repositioned(token);
+    }
+
+    fn move_request(
+        &mut self,
+        surface: ToplevelSurface,
+        _seat: smithay::reexports::wayland_server::protocol::wl_seat::WlSeat,
+        serial: smithay::utils::Serial,
+    ) {
+        if !self.pointer.has_grab(serial) {
+            warn!("Ignoring toplevel move request with an invalid pointer serial.");
+            return;
+        }
+
+        let Some(start_data) = self.pointer.grab_start_data() else {
+            warn!("Ignoring toplevel move request without pointer grab start data.");
+            return;
+        };
+        let Some((focus, _)) = start_data.focus.as_ref() else {
+            warn!("Ignoring toplevel move request without pointer focus.");
+            return;
+        };
+        if !focus.same_client_as(&surface.wl_surface().id()) {
+            warn!("Ignoring toplevel move request from a client without pointer focus.");
+            return;
+        }
+
+        let Some(window) = self
+            .space
+            .elements()
+            .find(|window| window.wl_surface().as_deref() == Some(surface.wl_surface()))
+            .cloned()
+        else {
+            warn!("Ignoring toplevel move request for an unmapped window.");
+            return;
+        };
+        let Some(initial_location) = self.space.element_location(&window) else {
+            warn!("Ignoring toplevel move request for a window outside the desktop space.");
+            return;
+        };
+
+        let pointer = self.pointer.clone();
+        pointer.set_grab(
+            self,
+            WindowMoveGrab {
+                start_data,
+                window,
+                initial_location,
+            },
+            serial,
+            Focus::Keep,
+        );
     }
 
     fn grab(
         &mut self,
-        _surface: PopupSurface,
+        surface: PopupSurface,
         _seat: smithay::reexports::wayland_server::protocol::wl_seat::WlSeat,
-        _serial: smithay::utils::Serial,
+        serial: Serial,
     ) {
-        warn!("Popup grabs are unavailable until nested input is implemented.");
+        let popup = PopupKind::Xdg(surface);
+        let root_surface = match find_popup_root_surface(&popup) {
+            Ok(surface) => surface,
+            Err(error) => {
+                warn!("Ignoring xdg_popup grab with no live root surface: {error}");
+                return;
+            }
+        };
+        if !self.has_input_serial_from_client(serial, &root_surface) {
+            warn!("Ignoring xdg_popup grab with an invalid or unrelated input serial.");
+            return;
+        }
+
+        let popup_grab =
+            match self
+                .popup_manager
+                .grab_popup(root_surface, popup, &self.seat, serial)
+            {
+                Ok(grab) => grab,
+                Err(error) => {
+                    warn!("Could not grab xdg_popup: {error}");
+                    return;
+                }
+            };
+
+        let keyboard = self
+            .seat
+            .get_keyboard()
+            .expect("nested seat keyboard was initialized");
+        keyboard.set_grab(self, PopupKeyboardGrab::new(&popup_grab), serial);
+        if let Some(focus) = popup_grab.current_grab() {
+            keyboard.set_focus(self, Some(focus), serial);
+        }
+
+        let pointer = self.pointer.clone();
+        pointer.set_grab(
+            self,
+            PopupPointerGrab::new(&popup_grab),
+            serial,
+            Focus::Keep,
+        );
     }
 }
 
@@ -431,6 +750,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         seat_state,
         seat,
         pointer,
+        popup_manager: PopupManager::default(),
+        input_serials: VecDeque::new(),
         output,
         space,
         damage_tracker,
@@ -464,6 +785,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
 
         state.space.refresh();
+        state.popup_manager.cleanup();
         let age = state.backend.buffer_age().unwrap_or(0);
         let (renderer, mut framebuffer) = state.backend.bind()?;
         let elements =

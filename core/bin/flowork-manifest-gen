@@ -21,6 +21,9 @@ from flowork_sync_policy import (
     is_safe_symlink_target,
 )
 
+REPOSITORY_URL = "https://github.com/pujikhikmah1-collab/DESKTOP-AGENT.git"
+RAW_BASE_URL = "https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/main"
+
 # Sovereign HUD Colors (JetBrains Mono & Matrix Green)
 BOLD = "\033[1m"
 GREEN = "\033[38;2;0;255;102m"
@@ -259,12 +262,12 @@ def generate_manifest(repo_dir, output_path=None, quiet=False, mirror_system_man
     manifest_data = {
         "format_version": "1.1",
         "generated_at": now_utc,
-        "version": "1.0.0",
+        "version": "1.0.1",
         "manifest_id": manifest_id,
         "commit": commit,
         "branch": "main",
-        "repository": "https://github.com/flowork-os/AI-Operating-System-AI-OS-.git",
-        "raw_base_url": "https://raw.githubusercontent.com/flowork-os/AI-Operating-System-AI-OS-/main",
+        "repository": REPOSITORY_URL,
+        "raw_base_url": RAW_BASE_URL,
         "total_files": len(files_manifest),
         "total_symlinks": len(symlinks_manifest),
         "total_bytes": total_bytes,
@@ -310,7 +313,7 @@ def generate_manifest(repo_dir, output_path=None, quiet=False, mirror_system_man
 
 def main():
     parser = argparse.ArgumentParser(description="Flowork Sovereign OS Cryptographic Manifest Generator")
-    default_repo = os.environ.get("FLOWORK_REPO_DIR") or os.path.expanduser("~/flowork-os-repo")
+    default_repo = os.environ.get("FLOWORK_REPO_DIR") or os.path.expanduser("~/DESKTOP-AGENT")
     parser.add_argument("--repo-dir", default=default_repo, help="Path to git repository root")
     parser.add_argument("--output", default=None, help="Output manifest.json path")
     parser.add_argument("--quiet", action="store_true", help="Quiet operation")

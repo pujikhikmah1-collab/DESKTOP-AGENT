@@ -114,8 +114,8 @@
 * **Boot-Time Unmute Sentinel (`flowork-audio-init`):** Verifies hardware channels on startup, automatically unmutes audio cards, and validates DSP output.
 
 ### 10. Golden Baseline Rollback (`flowork-rollback`) & Delta Updates (`flowork-update`)
-* **Golden Baseline Rollback:** Instantly restores the OS to release baseline (`RILIS V.1.0.0`) while strictly preserving user AI models in `/opt/floworkos/runtime/`, keys in `connector/data/vault.json`, and developer workspace configurations.
-* **Cryptographic Delta Updates:** Computes local SHA-256 diffs against upstream release manifests, streaming only changed bytes over the wire.
+* **Golden Baseline Rollback:** Instantly restores the OS to release baseline (`RILIS-V.1.0.1`) while strictly preserving user AI models in `/opt/floworkos/runtime/`, keys in `connector/data/vault.json`, and developer workspace configurations.
+* **Cryptographic Delta Updates:** Computes local SHA-256 diffs against upstream release manifests, streaming only changed bytes over the wire. For the private `DESKTOP-AGENT` repository, configure `/etc/flowork-updater.env` with `FLOWORK_GITHUB_TOKEN_FILE=<path-to-read-only-token>`; never commit the token itself.
 
 ### 11. Sovereign Live ISO Mastering (`build-live-iso.sh`)
 * **Complete Self-Contained Mastering:** Rebuild a bootable live hybrid ISO directly from the running OS in under 10 minutes.

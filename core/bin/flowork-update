@@ -37,6 +37,7 @@ RESET = "\033[0m"
 
 DEFAULT_REPO_URL = "https://github.com/pujikhikmah1-collab/DESKTOP-AGENT.git"
 DEFAULT_MANIFEST_URL = "https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/main/manifest.json.gz"
+DEFAULT_REPO_SLUG = "pujikhikmah1-collab/DESKTOP-AGENT"
 VERSION_JSON_PATH = "/opt/floworkos/system/version.json"
 DEV_LOCK_PATHS = ("/opt/floworkos/flowork.dev", "/etc/flowork.dev")
 
@@ -72,6 +73,62 @@ def is_dev_mode():
     return False, ""
 
 
+def resolve_github_token():
+    token = os.environ.get("FLOWORK_GITHUB_TOKEN", "").strip()
+    if token:
+        return token
+
+    token_path = os.environ.get("FLOWORK_GITHUB_TOKEN_FILE")
+    if not token_path:
+        return None
+
+    try:
+        with open(token_path, "r", encoding="utf-8") as f:
+            token = f.read().strip()
+    except OSError as exc:
+        raise RuntimeError(f"Unable to read GitHub token file: {exc}") from exc
+    if not token:
+        raise ValueError(f"GitHub token file is empty: {token_path}")
+    return token
+
+
+def github_auth_headers(url, token):
+    if not token:
+        return {}
+
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https":
+        return {}
+    if (
+        parsed.hostname == "api.github.com"
+        and parsed.path.startswith(f"/repos/{DEFAULT_REPO_SLUG}/")
+    ) or (
+        parsed.hostname == "raw.githubusercontent.com"
+        and parsed.path.startswith(f"/{DEFAULT_REPO_SLUG}/")
+    ):
+        return {"Authorization": f"Bearer {token}"}
+    return {}
+
+
+class GitHubAuthRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def __init__(self, token):
+        super().__init__()
+        self.token = token
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected and not github_auth_headers(newurl, self.token):
+            redirected.remove_header("Authorization")
+        return redirected
+
+
+def github_urlopen(request, timeout, token=None):
+    if token:
+        opener = urllib.request.build_opener(GitHubAuthRedirectHandler(token))
+        return opener.open(request, timeout=timeout)
+    return urllib.request.urlopen(request, timeout=timeout)
+
+
 def resolve_backup_root():
     """Dynamically resolves TimeMachine OTA backups directory without hardcoding."""
     candidates = []
@@ -100,11 +157,29 @@ def resolve_backup_root():
     return os.path.expanduser("~/.flowork/timemachine/ota_backups")
 
 
-def resolve_upstream_head(git_url):
+def resolve_upstream_head(git_url, token=None):
     """
-    Fastly CDN Skew Eliminator via Git Smart HTTP.
-    Resolves upstream HEAD commit SHA directly in <200ms.
+    Resolve main through GitHub's API for private repos, or Smart HTTP otherwise.
     """
+    if token and git_url.rstrip("/") == DEFAULT_REPO_URL:
+        api_url = f"https://api.github.com/repos/{DEFAULT_REPO_SLUG}/commits/main"
+        req = urllib.request.Request(
+            api_url,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "User-Agent": "flowork-update/2.0 (Flowork Smart Updater)",
+                **github_auth_headers(api_url, token),
+            },
+        )
+        try:
+            with github_urlopen(req, timeout=12, token=token) as resp:
+                commit = json.loads(resp.read().decode("utf-8"))
+            sha = commit.get("sha")
+            if isinstance(sha, str) and re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+                return sha.lower()
+        except (OSError, ValueError, urllib.error.URLError):
+            pass
+
     clean_url = git_url.rstrip("/")
     if not clean_url.endswith(".git"):
         clean_url += ".git"
@@ -138,7 +213,7 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def load_manifest(manifest_url=None, local_path=None, repo_url=DEFAULT_REPO_URL, head_sha=None):
+def load_manifest(manifest_url=None, local_path=None, repo_url=DEFAULT_REPO_URL, head_sha=None, token=None):
     """
     Loads cryptographic manifest from local file or remote CDN.
     If head_sha is known, uses commit-pinned URL to eliminate CDN cache skew.
@@ -161,9 +236,12 @@ def load_manifest(manifest_url=None, local_path=None, repo_url=DEFAULT_REPO_URL,
 
         req = urllib.request.Request(
             fetch_url,
-            headers={"User-Agent": "flowork-update/2.0 (Flowork Sovereign OS)"}
+            headers={
+                "User-Agent": "flowork-update/2.0 (Flowork Sovereign OS)",
+                **github_auth_headers(fetch_url, token),
+            },
         )
-        with urllib.request.urlopen(req, timeout=25) as resp:
+        with github_urlopen(req, timeout=25, token=token) as resp:
             raw_data = resp.read()
         # Determine decompression
         if fetch_url.endswith(".gz") or raw_data[:2] == b"\x1f\x8b":
@@ -310,7 +388,7 @@ def compute_delta(manifest):
     return changed
 
 
-def apply_delta(manifest, changed, local_repo=None, dry_run=False, quiet=False):
+def apply_delta(manifest, changed, local_repo=None, dry_run=False, quiet=False, token=None):
     """
     Atomically applies deltas with TimeMachine backup snapshot.
     ETXTBSY-safe via temporary files and os.replace.
@@ -390,9 +468,12 @@ def apply_delta(manifest, changed, local_repo=None, dry_run=False, quiet=False):
             url = f"{raw_base}/{encoded_rel}"
             req = urllib.request.Request(
                 url,
-                headers={"User-Agent": "flowork-update/2.0 (Flowork Sovereign OS)"}
+                headers={
+                    "User-Agent": "flowork-update/2.0 (Flowork Sovereign OS)",
+                    **github_auth_headers(url, token),
+                },
             )
-            with urllib.request.urlopen(req, timeout=35) as resp:
+            with github_urlopen(req, timeout=35, token=token) as resp:
                 data = resp.read()
 
         actual_sha = hashlib.sha256(data).hexdigest()
@@ -613,18 +694,18 @@ def main():
                 print(f"{AMBER}No OTA backup snapshots found to restore.{RESET}")
         sys.exit(0)
 
-    # 3. Smart HTTP Upstream Resolution (Eliminates Fastly CDN cache skew)
-    head_sha = None
-    if not args.local_manifest:
-        head_sha = resolve_upstream_head(args.repo_url)
-
     # 4. Manifest Retrieval
     try:
+        token = resolve_github_token()
+        head_sha = None
+        if not args.local_manifest:
+            head_sha = resolve_upstream_head(args.repo_url, token=token)
         manifest = load_manifest(
             manifest_url=args.manifest_url,
             local_path=args.local_manifest,
             repo_url=args.repo_url,
             head_sha=head_sha,
+            token=token,
         )
     except Exception as e:
         if args.auto:
@@ -655,6 +736,7 @@ def main():
                 local_repo=args.local_repo,
                 dry_run=args.dry_run,
                 quiet=args.silent,
+                token=token,
             )
             update_system_version(manifest)
             reload_modified_services(changed)
@@ -692,6 +774,7 @@ def main():
             local_repo=args.local_repo,
             dry_run=args.dry_run,
             quiet=args.silent,
+            token=token,
         )
         if not args.dry_run:
             update_system_version(manifest)

@@ -9,6 +9,7 @@ ConditionEnvironment=!FLOWORK_ENV=dev
 
 [Service]
 Type=oneshot
+EnvironmentFile=-/etc/flowork-updater.env
 ExecStart=/opt/floworkos/bin/flowork-update --silent --auto
 StandardOutput=journal
 StandardError=journal

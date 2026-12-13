@@ -30,9 +30,12 @@ dan menyisakan ruang atas agar panel desktop selalu terlihat.
 Desktop Agent menyimpan riwayat secara lokal dan menyediakan inspeksi workspace
 read-only; koneksi ke LLM eksternal belum tersedia. File yang dilampirkan hanya
 dibaca sebagai preview terbatas, tidak dieksekusi. Launcher membaca aplikasi
-dari berkas `.desktop` yang terpasang. Nilai status sistem yang tidak tersedia
-ditandai sebagai placeholder. Jendela preview dan panelnya tetap dikelola oleh
-compositor yang sedang digunakan.
+dari berkas `.desktop` yang terpasang. Panel membaca konektivitas internet dari
+NetworkManager setiap 15 detik, serta volume dan mute sink audio default melalui
+`pactl`; slider dan tombol mute mengubah sink tersebut. Status baterai dibaca
+dari sysfs. Nilai status yang tidak tersedia ditandai sebagai placeholder.
+Jendela preview dan panelnya tetap dikelola oleh compositor yang sedang
+digunakan.
 
 Untuk paket desktop OTA, executable release disimpan di direktori proyek sebagai
 `flowork-slint-preview` (bukan di `target/`, yang memang dikecualikan dari mirror).

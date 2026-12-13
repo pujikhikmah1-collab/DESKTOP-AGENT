@@ -3,9 +3,9 @@ use std::{
     error::Error,
     fs,
     io::{self, BufRead, BufReader, Read, Write},
-    os::unix::{fs::PermissionsExt, net::UnixListener},
+    os::unix::{fs::PermissionsExt, io::OwnedFd, net::UnixListener},
     path::PathBuf,
-    process::Command,
+    process::{Child, Command, Stdio},
     sync::Arc,
     thread,
     time::{Duration, Instant},
@@ -17,14 +17,14 @@ use smithay::{
         allocator::dmabuf::Dmabuf,
         input::{
             AbsolutePositionEvent, Axis, AxisSource, ButtonState as BackendButtonState, Event,
-            InputEvent, KeyState as BackendKeyState, KeyboardKeyEvent, PointerAxisEvent,
-            PointerButtonEvent,
+            InputBackend, InputEvent, KeyState as BackendKeyState, KeyboardKeyEvent,
+            PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
         },
         renderer::{
             damage::OutputDamageTracker, gles::GlesRenderer, utils::on_commit_buffer_handler,
             ImportDma, ImportEgl, ImportMemWl,
         },
-        winit::{self, WinitEvent, WinitGraphicsBackend, WinitInput},
+        winit::{self, WinitEvent, WinitGraphicsBackend},
     },
     delegate_compositor, delegate_output, delegate_seat, delegate_shm, delegate_xdg_shell,
     desktop::{
@@ -33,16 +33,18 @@ use smithay::{
         PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, Window, WindowSurfaceType,
     },
     input::{
-        keyboard::{FilterResult, XkbConfig},
+        keyboard::{keysyms, FilterResult, Keysym, XkbConfig},
         pointer::{
-            AxisFrame, ButtonEvent, Focus, GrabStartData, MotionEvent, PointerGrab, PointerHandle,
-            PointerInnerHandle, RelativeMotionEvent,
+            AxisFrame, ButtonEvent, CursorImageStatus, Focus, GrabStartData, MotionEvent,
+            PointerGrab, PointerHandle, PointerInnerHandle, RelativeMotionEvent,
         },
         Seat, SeatHandler, SeatState,
     },
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::{
-        calloop::{generic::Generic, EventLoop, Interest, Mode as CalloopMode, PostAction},
+        calloop::{
+            generic::Generic, EventLoop, Interest, LoopHandle, Mode as CalloopMode, PostAction,
+        },
         wayland_protocols::xdg::shell::server::xdg_toplevel,
         wayland_server::{
             backend::{ClientData, ClientId, DisconnectReason},
@@ -52,6 +54,7 @@ use smithay::{
         winit::{dpi::LogicalSize, platform::pump_events::PumpStatus, window::WindowAttributes},
     },
     utils::{Logical, Point, Rectangle, Serial, Size, Transform},
+    wayland::selection::SelectionTarget,
     wayland::{
         buffer::BufferHandler,
         compositor::{self, CompositorClientState, CompositorHandler, CompositorState},
@@ -63,9 +66,267 @@ use smithay::{
             XdgShellState, XdgToplevelSurfaceData,
         },
         shm::{ShmHandler, ShmState},
+        xwayland_shell::{XWaylandShellHandler, XWaylandShellState},
+    },
+    xwayland::{
+        xwm::{Reorder, ResizeEdge, XwmId},
+        X11Surface, X11Wm, XWayland, XWaylandClientData, XWaylandEvent, XwmHandler,
     },
 };
 use tracing::{info, warn};
+
+#[cfg(feature = "drm")]
+use smithay::{
+    backend::{
+        allocator::{
+            gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
+            Format as DrmFormat, Fourcc,
+        },
+        drm::{
+            compositor::{FrameFlags, PrimaryPlaneElement},
+            exporter::gbm::GbmFramebufferExporter,
+            output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements},
+            DrmDevice, DrmDeviceFd, DrmDeviceNotifier, DrmEvent,
+        },
+        egl::{context::EGLContext, EGLDisplay},
+        libinput::{LibinputInputBackend, LibinputSessionInterface},
+        session::{
+            libseat::{LibSeatSession, LibSeatSessionNotifier},
+            Event as SessionEvent, Session,
+        },
+        udev::{all_gpus, primary_gpu},
+    },
+    reexports::{
+        drm::control::{connector, Device as DrmControlDevice, ModeTypeFlags},
+        input::Libinput,
+    },
+    utils::DeviceFd,
+};
+
+#[cfg(feature = "drm")]
+use smithay::desktop::space::SpaceRenderElements;
+#[cfg(feature = "drm")]
+use smithay::{
+    backend::renderer::element::{
+        solid::{SolidColorBuffer, SolidColorRenderElement},
+        surface::{render_elements_from_surface_tree, WaylandSurfaceRenderElement},
+        Kind,
+    },
+    input::pointer::CursorImageSurfaceData,
+};
+#[cfg(feature = "drm")]
+use std::io::IsTerminal;
+
+#[cfg(feature = "drm")]
+smithay::backend::renderer::element::render_elements! {
+    DrmRenderElement<=GlesRenderer>;
+    Space=SpaceRenderElements<GlesRenderer, WaylandSurfaceRenderElement<GlesRenderer>>,
+    CursorSurface=WaylandSurfaceRenderElement<GlesRenderer>,
+    CursorShape=SolidColorRenderElement,
+}
+
+#[cfg(feature = "drm")]
+fn require_dedicated_tty() -> Result<(), Box<dyn Error>> {
+    const TEST_TTY: &str = "tty3";
+    if smithay::reexports::rustix::process::geteuid().is_root() {
+        return Err("The DRM backend must not be run as root.".into());
+    }
+    if !io::stdin().is_terminal() {
+        return Err(format!("DRM backend requires an interactive {TEST_TTY} terminal.").into());
+    }
+
+    let terminal = fs::read_link("/proc/self/fd/0")?;
+    let terminal_name = terminal
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or("Could not identify the terminal attached to stdin.")?;
+    let active_terminal = fs::read_to_string("/sys/class/tty/tty0/active")?;
+    if terminal_name != TEST_TTY || active_terminal.trim() != TEST_TTY {
+        return Err(format!(
+            "DRM backend is restricted to active /dev/{TEST_TTY}; stdin is attached to {terminal_name} and the active VT is {}.",
+            active_terminal.trim()
+        )
+        .into());
+    }
+    Ok(())
+}
+
+#[cfg(feature = "drm")]
+fn find_connected_output(
+    device: &DrmDevice,
+) -> Result<
+    (
+        connector::Info,
+        smithay::reexports::drm::control::crtc::Handle,
+        smithay::reexports::drm::control::Mode,
+    ),
+    Box<dyn Error>,
+> {
+    let resources = device.resource_handles()?;
+    for handle in resources.connectors() {
+        let connector = match device.get_connector(*handle, true) {
+            Ok(connector) => connector,
+            Err(error) => {
+                warn!("Could not inspect DRM connector {handle:?}: {error}");
+                continue;
+            }
+        };
+        if connector.state() != connector::State::Connected {
+            continue;
+        }
+
+        let mode = connector
+            .modes()
+            .iter()
+            .find(|mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED))
+            .or_else(|| connector.modes().first())
+            .copied();
+        let Some(mode) = mode else {
+            warn!("Connected DRM connector {} has no usable modes.", connector);
+            continue;
+        };
+
+        let crtc = connector.encoders().iter().find_map(|encoder_handle| {
+            let encoder = device.get_encoder(*encoder_handle).ok()?;
+            resources
+                .filter_crtcs(encoder.possible_crtcs())
+                .into_iter()
+                .next()
+        });
+        if let Some(crtc) = crtc {
+            return Ok((connector, crtc, mode));
+        }
+        warn!(
+            "Connected DRM connector {} has no compatible CRTC.",
+            connector
+        );
+    }
+
+    Err("No connected DRM output with a compatible CRTC and mode was found.".into())
+}
+
+#[cfg(feature = "drm")]
+fn create_drm_backend(display_handle: &DisplayHandle) -> Result<DrmStartup, Box<dyn Error>> {
+    require_dedicated_tty()?;
+
+    let (mut session, session_notifier) = LibSeatSession::new()?;
+    if !session.is_active() {
+        return Err("The libseat session is not active; DRM startup was refused.".into());
+    }
+    let seat = session.seat();
+    let mut input_context =
+        Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(session.clone().into());
+    input_context
+        .udev_assign_seat(&seat)
+        .map_err(|_| io::Error::other(format!("Could not assign libinput to {seat}.")))?;
+    let device_path = match primary_gpu(&seat)? {
+        Some(path) => path,
+        None => all_gpus(&seat)?
+            .into_iter()
+            .next()
+            .ok_or_else(|| format!("No DRM GPU was found on {seat}"))?,
+    };
+    info!(
+        "Opening DRM device {} through libseat on {seat}.",
+        device_path.display()
+    );
+    let device_fd = session.open(
+        &device_path,
+        smithay::reexports::rustix::fs::OFlags::RDWR
+            | smithay::reexports::rustix::fs::OFlags::CLOEXEC
+            | smithay::reexports::rustix::fs::OFlags::NOCTTY
+            | smithay::reexports::rustix::fs::OFlags::NONBLOCK,
+    )?;
+    let device_fd = DrmDeviceFd::new(DeviceFd::from(device_fd));
+    let (device, device_notifier) = DrmDevice::new(device_fd.clone(), false)?;
+    let (connector, crtc, drm_mode) = find_connected_output(&device)?;
+    let connector_handle = connector.handle();
+
+    let gbm = GbmDevice::new(device_fd.clone())?;
+    let egl_display = unsafe { EGLDisplay::new(gbm.clone())? };
+    let egl_context = EGLContext::new(&egl_display)?;
+    let mut renderer = unsafe { GlesRenderer::new(egl_context)? };
+    renderer.bind_wl_display(display_handle)?;
+    let renderer_formats = renderer
+        .egl_context()
+        .dmabuf_render_formats()
+        .iter()
+        .copied()
+        .collect::<Vec<DrmFormat>>();
+    if renderer_formats.is_empty() {
+        return Err("The DRM renderer reported no dmabuf render formats.".into());
+    }
+
+    let allocator = GbmAllocator::new(
+        gbm.clone(),
+        GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT,
+    );
+    let exporter = GbmFramebufferExporter::new(gbm.clone(), None);
+    let mut output_manager = DrmOutputManager::new(
+        device,
+        allocator,
+        exporter,
+        Some(gbm),
+        [Fourcc::Argb8888, Fourcc::Xrgb8888],
+        renderer_formats,
+    );
+    let (physical_width, physical_height) = connector.size().unwrap_or((0, 0));
+    let output_name = format!(
+        "{}-{}",
+        connector.interface().as_str(),
+        connector.interface_id()
+    );
+    let output = Output::new(
+        output_name,
+        PhysicalProperties {
+            size: (physical_width as i32, physical_height as i32).into(),
+            subpixel: connector.subpixel().into(),
+            make: "Unknown".into(),
+            model: "Flowork DRM".into(),
+        },
+    );
+    let mode = Mode::from(drm_mode);
+    output.set_preferred(mode);
+    output.change_current_state(
+        Some(mode),
+        Some(Transform::Normal),
+        None,
+        Some((0, 0).into()),
+    );
+
+    type RenderElements = DrmRenderElement;
+    let render_elements = DrmOutputRenderElements::<GlesRenderer, RenderElements>::default();
+    let planes = output_manager.device().planes(&crtc)?;
+    require_dedicated_tty()?;
+    if !session.is_active() {
+        return Err("The libseat session paused before DRM output initialization.".into());
+    }
+    let drm_output = output_manager.initialize_output(
+        crtc,
+        drm_mode,
+        &[connector_handle],
+        &output,
+        Some(planes),
+        &mut renderer,
+        &render_elements,
+    )?;
+
+    Ok(DrmStartup {
+        backend: DrmBackend {
+            renderer,
+            _session: session,
+            device_fd,
+            output_manager,
+            output: drm_output,
+            frame_pending: false,
+            active: true,
+        },
+        output,
+        session_notifier,
+        device_notifier,
+        input_context,
+    })
+}
 
 #[derive(Debug, Default)]
 struct WaylandClientState {
@@ -80,24 +341,86 @@ impl ClientData for WaylandClientState {
 
 struct FloworkState {
     display_handle: DisplayHandle,
-    backend: WinitGraphicsBackend<GlesRenderer>,
+    backend: GraphicsBackend,
     compositor_state: CompositorState,
     shm_state: ShmState,
     xdg_shell_state: XdgShellState,
+    xwayland_shell_state: XWaylandShellState,
+    xwm: Option<X11Wm>,
     dmabuf_state: DmabufState,
     _dmabuf_global: DmabufGlobal,
     _output_manager_state: OutputManagerState,
     seat_state: SeatState<Self>,
     seat: Seat<Self>,
     pointer: PointerHandle<Self>,
+    cursor_image: CursorImageStatus,
+    last_pointer_motion_time: u32,
+    pointer_motion_logged: bool,
+    pointer_hit_test_logged: bool,
+    mrflow_shortcut_key_held: bool,
+    wayland_display: String,
+    #[cfg(feature = "drm")]
+    named_cursor_parts: Vec<(Point<i32, Logical>, SolidColorBuffer)>,
     popup_manager: PopupManager,
     input_serials: VecDeque<(Serial, WlSurface)>,
     output: Output,
     space: Space<Window>,
     damage_tracker: OutputDamageTracker,
     shell_pid: Option<u32>,
+    shell_executable: Option<std::ffi::OsString>,
+    ipc_socket_path: Option<PathBuf>,
+    shell_child: Option<Child>,
     window_ids: Vec<(u64, Window)>,
     next_window_id: u64,
+}
+
+#[cfg(feature = "drm")]
+type FloworkDrmOutputManager = DrmOutputManager<
+    GbmAllocator<DrmDeviceFd>,
+    GbmFramebufferExporter<DrmDeviceFd>,
+    (),
+    DrmDeviceFd,
+>;
+
+#[cfg(feature = "drm")]
+type FloworkDrmOutput =
+    DrmOutput<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, (), DrmDeviceFd>;
+
+#[cfg(feature = "drm")]
+struct DrmStartup {
+    backend: DrmBackend,
+    output: Output,
+    session_notifier: LibSeatSessionNotifier,
+    device_notifier: DrmDeviceNotifier,
+    input_context: Libinput,
+}
+
+#[cfg(feature = "drm")]
+struct DrmBackend {
+    renderer: GlesRenderer,
+    _session: LibSeatSession,
+    device_fd: DrmDeviceFd,
+    output_manager: FloworkDrmOutputManager,
+    output: FloworkDrmOutput,
+    frame_pending: bool,
+    active: bool,
+}
+
+#[allow(clippy::large_enum_variant)]
+enum GraphicsBackend {
+    Winit(WinitGraphicsBackend<GlesRenderer>),
+    #[cfg(feature = "drm")]
+    Drm(DrmBackend),
+}
+
+impl GraphicsBackend {
+    fn renderer(&mut self) -> &mut GlesRenderer {
+        match self {
+            Self::Winit(backend) => backend.renderer(),
+            #[cfg(feature = "drm")]
+            Self::Drm(backend) => &mut backend.renderer,
+        }
+    }
 }
 
 struct SocketPathCleanup(PathBuf);
@@ -230,6 +553,34 @@ fn constrain_window_size(
         clamp_resize_dimension(size.1, min_size.h, max_size.h),
     )
         .into()
+}
+
+fn clamp_pointer_location(
+    current: Point<f64, Logical>,
+    delta: Point<f64, Logical>,
+    output_geometry: Rectangle<i32, Logical>,
+) -> Point<f64, Logical> {
+    let max_x = (output_geometry.loc.x + output_geometry.size.w.saturating_sub(1))
+        .max(output_geometry.loc.x) as f64;
+    let max_y = (output_geometry.loc.y + output_geometry.size.h.saturating_sub(1))
+        .max(output_geometry.loc.y) as f64;
+    (
+        (current.x + delta.x).clamp(output_geometry.loc.x as f64, max_x),
+        (current.y + delta.y).clamp(output_geometry.loc.y as f64, max_y),
+    )
+        .into()
+}
+
+fn compose_render_elements<E>(mut cursor_elements: Vec<E>, space_elements: Vec<E>) -> Vec<E> {
+    cursor_elements.extend(space_elements);
+    cursor_elements
+}
+
+fn configure_nested_wayland_client(command: &mut Command, socket_name: &str) {
+    command
+        .env("WAYLAND_DISPLAY", socket_name)
+        .env_remove("DISPLAY")
+        .env_remove("NIRI_SOCKET");
 }
 
 fn toplevel_size_hints(surface: &WlSurface) -> (Size<i32, Logical>, Size<i32, Logical>) {
@@ -433,6 +784,98 @@ impl FloworkState {
             .is_some_and(|credentials| credentials.pid == expected_pid)
     }
 
+    fn spawn_nested_shell(&mut self, x11_display: Option<&str>) -> Result<(), Box<dyn Error>> {
+        if self.shell_child.is_some() {
+            return Ok(());
+        }
+        let Some(executable) = self.shell_executable.take() else {
+            return Ok(());
+        };
+
+        let mut command = Command::new(executable);
+        configure_nested_wayland_client(&mut command, &self.wayland_display);
+        command.env("FLOWORK_NESTED_SHELL", "1");
+        if let Some(display) = x11_display {
+            command.env("FLOWORK_NESTED_X11_DISPLAY", display);
+        }
+        if let Some(path) = &self.ipc_socket_path {
+            command.env("FLOWORK_NESTED_IPC_SOCKET", path);
+        }
+        let child = command.spawn()?;
+        self.shell_pid = Some(child.id());
+        info!("Started nested shell client pid={}", child.id());
+        self.shell_child = Some(child);
+        Ok(())
+    }
+
+    fn map_x11_window(&mut self, surface: X11Surface, location: Option<Point<i32, Logical>>) {
+        let existing_window = self
+            .space
+            .elements()
+            .find(|window| window.x11_surface() == Some(&surface))
+            .cloned();
+        let existing_location = existing_window
+            .as_ref()
+            .and_then(|window| self.space.element_location(window));
+        let window = existing_window.unwrap_or_else(|| Window::new_x11_window(surface.clone()));
+        if !self
+            .window_ids
+            .iter()
+            .any(|(_, tracked_window)| tracked_window == &window)
+        {
+            let id = self.next_window_id;
+            self.next_window_id = self.next_window_id.saturating_add(1);
+            self.window_ids.push((id, window.clone()));
+        }
+
+        let location = location
+            .or(existing_location)
+            .unwrap_or_else(|| self.new_window_location());
+        self.space.map_element(window.clone(), location, true);
+        info!(
+            "Mapped X11 window {} ({}) at {},{}",
+            surface.window_id(),
+            surface.title(),
+            location.x,
+            location.y
+        );
+        if let Some(surface) = window.wl_surface().map(|surface| surface.into_owned()) {
+            window.set_activated(true);
+            if let Some(keyboard) = self.seat.get_keyboard() {
+                keyboard.set_focus(
+                    self,
+                    Some(surface),
+                    smithay::utils::SERIAL_COUNTER.next_serial(),
+                );
+            }
+        }
+    }
+
+    fn unmap_x11_window(&mut self, surface: &X11Surface) {
+        let window = self
+            .space
+            .elements()
+            .find(|window| window.x11_surface() == Some(surface))
+            .cloned();
+        if let Some(window) = window {
+            self.space.unmap_elem(&window);
+        }
+        self.window_ids
+            .retain(|(_, window)| window.x11_surface() != Some(surface));
+        self.restore_keyboard_focus();
+    }
+
+    fn restore_keyboard_focus(&mut self) {
+        let focus = self
+            .space
+            .elements()
+            .rev()
+            .find_map(|window| window.wl_surface().map(|surface| surface.into_owned()));
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            keyboard.set_focus(self, focus, smithay::utils::SERIAL_COUNTER.next_serial());
+        }
+    }
+
     fn nested_windows(&self) -> Vec<Value> {
         self.space
             .elements()
@@ -444,15 +887,21 @@ impl FloworkState {
                     .find(|(_, tracked_window)| tracked_window == window)
                     .map(|(id, _)| *id)?;
                 let surface = window.wl_surface()?;
-                let (title, app_id) = compositor::with_states(&surface, |states| {
-                    let attributes = states
-                        .data_map
-                        .get::<XdgToplevelSurfaceData>()
-                        .expect("xdg_toplevel surface has role attributes")
-                        .lock()
-                        .expect("xdg_toplevel attributes lock is not poisoned");
-                    (attributes.title.clone(), attributes.app_id.clone())
-                });
+                let (title, app_id) = if let Some(x11_surface) = window.x11_surface() {
+                    let title = x11_surface.title();
+                    let app_id = x11_surface.class();
+                    (Some(title), Some(app_id))
+                } else {
+                    compositor::with_states(&surface, |states| {
+                        let attributes = states
+                            .data_map
+                            .get::<XdgToplevelSurfaceData>()
+                            .expect("xdg_toplevel surface has role attributes")
+                            .lock()
+                            .expect("xdg_toplevel attributes lock is not poisoned");
+                        (attributes.title.clone(), attributes.app_id.clone())
+                    })
+                };
                 let app_id = app_id
                     .filter(|value| !value.trim().is_empty())
                     .unwrap_or_else(|| {
@@ -521,11 +970,16 @@ impl FloworkState {
                 Ok(())
             }
             "close" => {
-                let toplevel = window
-                    .toplevel()
-                    .ok_or_else(|| "Application window is no longer open.".to_string())?;
-                toplevel.send_close();
-                Ok(())
+                if let Some(toplevel) = window.toplevel() {
+                    toplevel.send_close();
+                    Ok(())
+                } else if let Some(x11_surface) = window.x11_surface() {
+                    x11_surface
+                        .close()
+                        .map_err(|error| format!("Could not close X11 window: {error}"))
+                } else {
+                    Err("Application window is no longer open.".to_string())
+                }
             }
             _ => Err("Unsupported nested window action.".to_string()),
         }
@@ -620,6 +1074,24 @@ impl FloworkState {
         }
     }
 
+    fn launch_mrflow_cli(&self) {
+        let mut command = Command::new("alacritty");
+        command.args([
+            "--class",
+            "mrflow-agent,mrflow-agent",
+            "--hold",
+            "-T",
+            "MrFlow",
+            "-e",
+            "mrflow",
+        ]);
+        configure_nested_wayland_client(&mut command, &self.wayland_display);
+        match command.spawn() {
+            Ok(child) => info!("Started MrFlow CLI terminal pid={}", child.id()),
+            Err(error) => warn!("Could not launch MrFlow CLI terminal: {error}"),
+        }
+    }
+
     fn has_input_serial_from_client(&self, serial: Serial, surface: &WlSurface) -> bool {
         self.input_serials
             .iter()
@@ -678,7 +1150,34 @@ impl FloworkState {
         })
     }
 
-    fn handle_input(&mut self, event: InputEvent<WinitInput>) {
+    fn refresh_pointer_focus(&mut self) {
+        let location = self.pointer.current_location();
+        let under = self
+            .surface_under(location)
+            .map(|(_, surface, surface_location)| (surface, surface_location.to_f64()));
+        let focus_changed = match (&under, self.pointer.current_focus()) {
+            (Some((surface, _)), Some(focus)) => surface != &focus,
+            (Some(_), None) | (None, Some(_)) => true,
+            (None, None) => false,
+        };
+        if focus_changed {
+            let pointer = self.pointer.clone();
+            let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+            let time = self.last_pointer_motion_time;
+            pointer.motion(
+                self,
+                under,
+                &MotionEvent {
+                    location,
+                    serial,
+                    time,
+                },
+            );
+            pointer.frame(self);
+        }
+    }
+
+    fn handle_input<B: InputBackend>(&mut self, event: InputEvent<B>) {
         match event {
             InputEvent::Keyboard { event } => {
                 let keyboard = self
@@ -686,20 +1185,82 @@ impl FloworkState {
                     .get_keyboard()
                     .expect("nested seat keyboard was initialized");
                 let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-                if event.state() == BackendKeyState::Pressed {
-                    self.remember_input_serial(serial, keyboard.current_focus());
-                }
+                let key_code = event.key_code();
+                let key_state = event.state();
                 let time = Event::time_msec(&event);
                 let _ = keyboard.input(
                     self,
-                    event.key_code(),
-                    event.state(),
+                    key_code,
+                    key_state,
                     serial,
                     time,
-                    |_, _, _| FilterResult::Forward::<()>,
+                    |state, modifiers, key| {
+                        let is_shortcut_press = key_state == BackendKeyState::Pressed
+                            && is_mrflow_cli_shortcut(
+                                key.raw_latin_sym_or_raw_current_sym(),
+                                modifiers.ctrl,
+                            );
+                        if state.mrflow_shortcut_key_held || is_shortcut_press {
+                            if key_state == BackendKeyState::Pressed
+                                && !state.mrflow_shortcut_key_held
+                            {
+                                state.mrflow_shortcut_key_held = true;
+                                state.launch_mrflow_cli();
+                            } else if key_state == BackendKeyState::Released {
+                                state.mrflow_shortcut_key_held = false;
+                            }
+                            FilterResult::Intercept(())
+                        } else {
+                            if key_state == BackendKeyState::Pressed {
+                                state.remember_input_serial(serial, keyboard.current_focus());
+                            }
+                            FilterResult::Forward::<()>
+                        }
+                    },
                 );
             }
+            InputEvent::PointerMotion { event } => {
+                let time = Event::time_msec(&event);
+                self.last_pointer_motion_time = time;
+                if !self.pointer_motion_logged {
+                    info!("Libinput delivered pointer motion to the compositor.");
+                    self.pointer_motion_logged = true;
+                }
+                let Some(output_geometry) = self.space.output_geometry(&self.output) else {
+                    return;
+                };
+                let current = self.pointer.current_location();
+                let delta = event.delta();
+                let location = clamp_pointer_location(current, delta, output_geometry);
+                let under = self
+                    .surface_under(location)
+                    .map(|(_, surface, surface_location)| (surface, surface_location.to_f64()));
+                if under.is_some() && !self.pointer_hit_test_logged {
+                    info!(
+                        "Pointer hit-test found a surface after shell mapping at ({:.1}, {:.1}).",
+                        location.x, location.y
+                    );
+                    self.pointer_hit_test_logged = true;
+                }
+                let pointer = self.pointer.clone();
+                pointer.motion(
+                    self,
+                    under,
+                    &MotionEvent {
+                        location,
+                        serial: smithay::utils::SERIAL_COUNTER.next_serial(),
+                        time,
+                    },
+                );
+                pointer.frame(self);
+            }
             InputEvent::PointerMotionAbsolute { event } => {
+                let time = Event::time_msec(&event);
+                self.last_pointer_motion_time = time;
+                if !self.pointer_motion_logged {
+                    info!("Libinput delivered absolute pointer motion to the compositor.");
+                    self.pointer_motion_logged = true;
+                }
                 let Some(output_geometry) = self.space.output_geometry(&self.output) else {
                     return;
                 };
@@ -708,6 +1269,13 @@ impl FloworkState {
                 let under = self
                     .surface_under(location)
                     .map(|(_, surface, surface_location)| (surface, surface_location.to_f64()));
+                if under.is_some() && !self.pointer_hit_test_logged {
+                    info!(
+                        "Pointer hit-test found a surface after shell mapping at ({:.1}, {:.1}).",
+                        location.x, location.y
+                    );
+                    self.pointer_hit_test_logged = true;
+                }
                 let pointer = self.pointer.clone();
                 pointer.motion(
                     self,
@@ -715,23 +1283,60 @@ impl FloworkState {
                     &MotionEvent {
                         location,
                         serial: smithay::utils::SERIAL_COUNTER.next_serial(),
-                        time: Event::time_msec(&event),
+                        time,
                     },
                 );
                 pointer.frame(self);
             }
             InputEvent::PointerButton { event } => {
-                let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+                let location = self.pointer.current_location();
+                let time = Event::time_msec(&event);
+                self.last_pointer_motion_time = time;
+                let under = self.surface_under(location);
+                let hit_surface = under.as_ref().map(|(_, s, _)| s.clone());
                 let pointer = self.pointer.clone();
+                let current_focus = pointer.current_focus();
+                let focus_matches = match (&hit_surface, &current_focus) {
+                    (Some(hit), Some(focus)) => hit == focus,
+                    (None, None) => true,
+                    _ => false,
+                };
+                if !focus_matches {
+                    let motion_under = under.as_ref().map(|(_, surface, surface_location)| {
+                        (surface.clone(), surface_location.to_f64())
+                    });
+                    let motion_serial = smithay::utils::SERIAL_COUNTER.next_serial();
+                    pointer.motion(
+                        self,
+                        motion_under,
+                        &MotionEvent {
+                            location,
+                            serial: motion_serial,
+                            time,
+                        },
+                    );
+                    pointer.frame(self);
+                }
+                info!(
+                    "Pointer button: code={}, state={:?}, loc=({:.1}, {:.1}), hit_test={}, focus={}, target_matched={}",
+                    event.button_code(),
+                    event.state(),
+                    location.x,
+                    location.y,
+                    hit_surface.is_some(),
+                    pointer.current_focus().is_some(),
+                    focus_matches
+                );
                 let mut keyboard_focus = None;
                 if event.state() == BackendButtonState::Pressed {
-                    self.remember_input_serial(serial, pointer.current_focus());
-                    if let Some((window, _, _)) = self.surface_under(pointer.current_location()) {
-                        self.space.raise_element(&window, true);
+                    if let Some((ref window, _, _)) = under {
+                        self.space.raise_element(window, true);
                         keyboard_focus = window.wl_surface().map(|surface| surface.into_owned());
                     }
                 }
 
+                let button_serial = smithay::utils::SERIAL_COUNTER.next_serial();
+                self.remember_input_serial(button_serial, pointer.current_focus());
                 let state = wl_pointer::ButtonState::from(event.state());
                 pointer.button(
                     self,
@@ -740,17 +1345,18 @@ impl FloworkState {
                         state: state
                             .try_into()
                             .expect("valid Wayland pointer button state"),
-                        serial,
-                        time: Event::time_msec(&event),
+                        serial: button_serial,
+                        time,
                     },
                 );
                 pointer.frame(self);
                 if event.state() == BackendButtonState::Pressed {
-                    let keyboard = self
-                        .seat
-                        .get_keyboard()
-                        .expect("nested seat keyboard was initialized");
-                    keyboard.set_focus(self, keyboard_focus, serial);
+                    if let (Some(keyboard), Some(keyboard_focus)) =
+                        (self.seat.get_keyboard(), keyboard_focus)
+                    {
+                        let kb_serial = smithay::utils::SERIAL_COUNTER.next_serial();
+                        keyboard.set_focus(self, Some(keyboard_focus), kb_serial);
+                    }
                 }
             }
             InputEvent::PointerAxis { event } => {
@@ -803,6 +1409,13 @@ impl FloworkState {
     }
 }
 
+fn is_mrflow_cli_shortcut(key: Option<Keysym>, ctrl_pressed: bool) -> bool {
+    ctrl_pressed
+        && key.is_some_and(|key| {
+            key == Keysym::from(keysyms::KEY_m) || key == Keysym::from(keysyms::KEY_M)
+        })
+}
+
 impl BufferHandler for FloworkState {
     fn buffer_destroyed(&mut self, _buffer: &WlBuffer) {}
 }
@@ -838,22 +1451,27 @@ impl CompositorHandler for FloworkState {
     }
 
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
-        &client
-            .get_data::<WaylandClientState>()
-            .expect("client was not initialized with WaylandClientState")
-            .compositor_state
+        if let Some(state) = client.get_data::<WaylandClientState>() {
+            &state.compositor_state
+        } else {
+            &client
+                .get_data::<XWaylandClientData>()
+                .expect("client was not initialized as a Wayland or XWayland client")
+                .compositor_state
+        }
     }
 
     fn commit(&mut self, surface: &WlSurface) {
         on_commit_buffer_handler::<Self>(surface);
         self.popup_manager.commit(surface);
 
-        if let Some(window) = self
+        let window = self
             .space
             .elements()
             .find(|window| window.wl_surface().as_deref() == Some(surface))
-            .cloned()
-        {
+            .cloned();
+        let window_committed = window.is_some();
+        if let Some(window) = window {
             window.on_commit();
             if let Some(toplevel) = window.toplevel() {
                 if !toplevel.is_initial_configure_sent() {
@@ -872,6 +1490,9 @@ impl CompositorHandler for FloworkState {
                     toplevel.send_configure();
                 }
             }
+        }
+        if window_committed {
+            self.refresh_pointer_focus();
         }
     }
 }
@@ -894,6 +1515,19 @@ impl SeatHandler for FloworkState {
     }
 
     fn focus_changed(&mut self, _seat: &Seat<Self>, _focused: Option<&WlSurface>) {}
+
+    fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
+        match &image {
+            CursorImageStatus::Hidden => info!("Client requested a hidden pointer cursor."),
+            CursorImageStatus::Named(icon) => {
+                info!("Client requested named pointer cursor {icon:?}.")
+            }
+            CursorImageStatus::Surface(_) => {
+                info!("Client supplied a Wayland pointer cursor surface.")
+            }
+        }
+        self.cursor_image = image;
+    }
 }
 
 impl XdgShellHandler for FloworkState {
@@ -1200,17 +1834,137 @@ impl XdgShellHandler for FloworkState {
     }
 }
 
+impl XWaylandShellHandler for FloworkState {
+    fn xwayland_shell_state(&mut self) -> &mut XWaylandShellState {
+        &mut self.xwayland_shell_state
+    }
+
+    fn surface_associated(&mut self, _xwm: XwmId, _surface: WlSurface, window: X11Surface) {
+        if window.is_mapped() {
+            self.map_x11_window(window, None);
+        }
+    }
+}
+
+impl XwmHandler for FloworkState {
+    fn xwm_state(&mut self, _xwm: XwmId) -> &mut X11Wm {
+        self.xwm
+            .as_mut()
+            .expect("X11 window-manager events require an active XWayland server")
+    }
+
+    fn new_window(&mut self, _xwm: XwmId, window: X11Surface) {
+        info!("XWayland created X11 window {}.", window.window_id());
+    }
+
+    fn new_override_redirect_window(&mut self, _xwm: XwmId, window: X11Surface) {
+        info!(
+            "XWayland created override-redirect window {}.",
+            window.window_id()
+        );
+    }
+
+    fn map_window_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        if let Err(error) = window.set_mapped(true) {
+            warn!("Could not map X11 window {}: {error}", window.window_id());
+            return;
+        }
+        self.map_x11_window(window, None);
+    }
+
+    fn mapped_override_redirect_window(&mut self, _xwm: XwmId, window: X11Surface) {
+        let location = window.geometry().loc;
+        self.map_x11_window(window, Some(location));
+    }
+
+    fn unmapped_window(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.unmap_x11_window(&window);
+    }
+
+    fn destroyed_window(&mut self, _xwm: XwmId, window: X11Surface) {
+        self.unmap_x11_window(&window);
+    }
+
+    fn configure_request(
+        &mut self,
+        _xwm: XwmId,
+        window: X11Surface,
+        x: Option<i32>,
+        y: Option<i32>,
+        width: Option<u32>,
+        height: Option<u32>,
+        _reorder: Option<Reorder>,
+    ) {
+        if window.is_override_redirect() {
+            return;
+        }
+
+        let mut geometry = window.geometry();
+        if let Some(x) = x {
+            geometry.loc.x = x;
+        }
+        if let Some(y) = y {
+            geometry.loc.y = y;
+        }
+        if let Some(width) = width {
+            geometry.size.w = width.min(i32::MAX as u32).max(1) as i32;
+        }
+        if let Some(height) = height {
+            geometry.size.h = height.min(i32::MAX as u32).max(1) as i32;
+        }
+        if let Err(error) = window.configure(geometry) {
+            warn!(
+                "Could not configure X11 window {}: {error}",
+                window.window_id()
+            );
+        }
+    }
+
+    fn configure_notify(
+        &mut self,
+        _xwm: XwmId,
+        window: X11Surface,
+        geometry: Rectangle<i32, Logical>,
+        _above: Option<smithay::xwayland::xwm::X11Window>,
+    ) {
+        if window.is_override_redirect() {
+            self.map_x11_window(window, Some(geometry.loc));
+        }
+    }
+
+    fn resize_request(
+        &mut self,
+        _xwm: XwmId,
+        _window: X11Surface,
+        _button: u32,
+        _resize_edge: ResizeEdge,
+    ) {
+    }
+
+    fn move_request(&mut self, _xwm: XwmId, _window: X11Surface, _button: u32) {}
+
+    fn send_selection(
+        &mut self,
+        _xwm: XwmId,
+        _selection: SelectionTarget,
+        _mime_type: String,
+        _fd: OwnedFd,
+    ) {
+        warn!("XWayland clipboard transfers are not supported yet.");
+    }
+}
+
 delegate_compositor!(FloworkState);
 smithay::delegate_dmabuf!(FloworkState);
 delegate_output!(FloworkState);
 delegate_seat!(FloworkState);
 delegate_shm!(FloworkState);
 delegate_xdg_shell!(FloworkState);
+smithay::delegate_xwayland_shell!(FloworkState);
 
-fn main() -> Result<(), Box<dyn Error>> {
-    tracing_subscriber::fmt().with_target(false).init();
-
-    let mut event_loop = EventLoop::<FloworkState>::try_new()?;
+fn create_wayland_loop(
+) -> Result<(EventLoop<'static, FloworkState>, DisplayHandle, String), Box<dyn Error>> {
+    let event_loop = EventLoop::<FloworkState>::try_new()?;
     let display = Display::<FloworkState>::new()?;
     let display_handle = display.handle();
     let loop_handle = event_loop.handle();
@@ -1234,52 +1988,39 @@ fn main() -> Result<(), Box<dyn Error>> {
         },
     )?;
 
-    let attributes = WindowAttributes::default()
-        .with_title("Flowork Smithay - Nested Compositor")
-        .with_inner_size(LogicalSize::new(1280.0, 720.0))
-        .with_resizable(true);
-    let (mut backend, mut window_events) = winit::init_from_attributes::<GlesRenderer>(attributes)?;
-    backend.renderer().bind_wl_display(&display_handle)?;
-    let mode = Mode {
-        size: backend.window_size(),
-        refresh: 60_000,
-    };
-    let output = Output::new(
-        "flowork-nested".into(),
-        PhysicalProperties {
-            size: (0, 0).into(),
-            subpixel: Subpixel::Unknown,
-            make: "Flowork".into(),
-            model: "Nested".into(),
-        },
-    );
-    output.create_global::<FloworkState>(&display_handle);
-    output.change_current_state(
-        Some(mode),
-        Some(Transform::Flipped180),
-        None,
-        Some((0, 0).into()),
-    );
-    output.set_preferred(mode);
+    Ok((event_loop, display_handle, socket_name))
+}
 
-    let compositor_state = CompositorState::new::<FloworkState>(&display_handle);
-    let mut shm_state = ShmState::new::<FloworkState>(&display_handle, vec![]);
+#[allow(clippy::type_complexity)]
+fn create_state(
+    mut backend: GraphicsBackend,
+    output: Output,
+    display_handle: &DisplayHandle,
+    loop_handle: &LoopHandle<'_, FloworkState>,
+    socket_name: &str,
+    seat_name: &str,
+) -> Result<(FloworkState, Option<SocketPathCleanup>), Box<dyn Error>> {
+    output.create_global::<FloworkState>(display_handle);
+
+    let compositor_state = CompositorState::new::<FloworkState>(display_handle);
+    let mut shm_state = ShmState::new::<FloworkState>(display_handle, vec![]);
     shm_state.update_formats(backend.renderer().shm_formats());
     let mut dmabuf_state = DmabufState::new();
     let dmabuf_global = dmabuf_state
-        .create_global::<FloworkState>(&display_handle, backend.renderer().dmabuf_formats());
-    let xdg_shell_state = XdgShellState::new::<FloworkState>(&display_handle);
+        .create_global::<FloworkState>(display_handle, backend.renderer().dmabuf_formats());
+    let xdg_shell_state = XdgShellState::new::<FloworkState>(display_handle);
+    let xwayland_shell_state = XWaylandShellState::new::<FloworkState>(display_handle);
     let output_manager_state =
-        OutputManagerState::new_with_xdg_output::<FloworkState>(&display_handle);
+        OutputManagerState::new_with_xdg_output::<FloworkState>(display_handle);
     let mut seat_state = SeatState::new();
-    let mut seat = seat_state.new_wl_seat(&display_handle, "flowork-nested");
+    let mut seat = seat_state.new_wl_seat(display_handle, seat_name);
     let pointer = seat.add_pointer();
     seat.add_keyboard(XkbConfig::default(), 200, 25)?;
     let mut space = Space::default();
     space.map_output(&output, (0, 0));
     let damage_tracker = OutputDamageTracker::from_output(&output);
     let shell_executable = std::env::var_os("FLOWORK_SHELL_EXECUTABLE");
-    let mut _ipc_socket_cleanup = None;
+    let mut ipc_socket_cleanup = None;
     let ipc_socket_path = if shell_executable.is_some() {
         let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
@@ -1288,7 +2029,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let listener = UnixListener::bind(&path)?;
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
         listener.set_nonblocking(true)?;
-        _ipc_socket_cleanup = Some(SocketPathCleanup(path.clone()));
+        ipc_socket_cleanup = Some(SocketPathCleanup(path.clone()));
         loop_handle.insert_source(
             Generic::new(listener, Interest::READ, CalloopMode::Level),
             |_, listener, state| loop {
@@ -1338,7 +2079,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                             warn!("Could not write nested shell IPC response: {error}");
                         }
                     }
-                    Err(error) => warn!("Could not encode nested shell IPC response: {error}"),
+                    Err(error) => warn!("Could not encode nested IPC response: {error}"),
                 }
             },
         )?;
@@ -1346,43 +2087,146 @@ fn main() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
-    let mut shell_child = if let Some(executable) = shell_executable {
-        let mut command = Command::new(&executable);
-        command
-            .env("WAYLAND_DISPLAY", &socket_name)
-            .env("FLOWORK_NESTED_SHELL", "1")
-            .env_remove("NIRI_SOCKET");
-        if let Some(path) = &ipc_socket_path {
-            command.env("FLOWORK_NESTED_IPC_SOCKET", path);
-        }
-        let child = command.spawn()?;
-        info!("Started nested shell client pid={}", child.id());
-        Some(child)
-    } else {
-        None
-    };
-
-    let mut state = FloworkState {
+    let state = FloworkState {
         display_handle: display_handle.clone(),
         backend,
         compositor_state,
         shm_state,
         xdg_shell_state,
+        xwayland_shell_state,
+        xwm: None,
         dmabuf_state,
         _dmabuf_global: dmabuf_global,
         _output_manager_state: output_manager_state,
         seat_state,
         seat,
         pointer,
+        cursor_image: CursorImageStatus::default_named(),
+        last_pointer_motion_time: 0,
+        pointer_motion_logged: false,
+        pointer_hit_test_logged: false,
+        mrflow_shortcut_key_held: false,
+        wayland_display: socket_name.to_owned(),
+        #[cfg(feature = "drm")]
+        named_cursor_parts: vec![
+            (
+                Point::from((-6, -6)),
+                SolidColorBuffer::new((3, 13), [0.0, 0.0, 0.0, 1.0]),
+            ),
+            (
+                Point::from((-6, -6)),
+                SolidColorBuffer::new((13, 3), [0.0, 0.0, 0.0, 1.0]),
+            ),
+            (
+                Point::from((-5, -5)),
+                SolidColorBuffer::new((1, 11), [1.0, 1.0, 1.0, 1.0]),
+            ),
+            (
+                Point::from((-5, -5)),
+                SolidColorBuffer::new((11, 1), [1.0, 1.0, 1.0, 1.0]),
+            ),
+        ],
         popup_manager: PopupManager::default(),
         input_serials: VecDeque::new(),
         output,
         space,
         damage_tracker,
-        shell_pid: shell_child.as_ref().map(|child| child.id()),
+        shell_pid: None,
+        shell_executable,
+        ipc_socket_path,
+        shell_child: None,
         window_ids: Vec::new(),
         next_window_id: 1,
     };
+
+    Ok((state, ipc_socket_cleanup))
+}
+
+fn start_xwayland(
+    display_handle: &DisplayHandle,
+    loop_handle: &LoopHandle<'static, FloworkState>,
+) -> Result<(), Box<dyn Error>> {
+    let (xwayland, client) = XWayland::spawn(
+        display_handle,
+        None,
+        std::iter::empty::<(String, String)>(),
+        true,
+        Stdio::null(),
+        Stdio::inherit(),
+        |_| {},
+    )?;
+    let wm_loop_handle = loop_handle.clone();
+    loop_handle.insert_source(xwayland, move |event, _, state| match event {
+        XWaylandEvent::Ready {
+            x11_socket,
+            display_number,
+        } => match X11Wm::start_wm(wm_loop_handle.clone(), x11_socket, client.clone()) {
+            Ok(xwm) => {
+                state.xwm = Some(xwm);
+                let x11_display = format!(":{display_number}");
+                info!("Nested XWayland server ready on DISPLAY={x11_display}");
+                if let Err(error) = state.spawn_nested_shell(Some(&x11_display)) {
+                    warn!("Could not start the nested shell client: {error}");
+                }
+            }
+            Err(error) => {
+                warn!("Could not start the nested X11 window manager: {error}");
+                if let Err(error) = state.spawn_nested_shell(None) {
+                    warn!("Could not start the nested shell client: {error}");
+                }
+            }
+        },
+        XWaylandEvent::Error => {
+            warn!("XWayland failed to start; X11 applications will be unavailable.");
+            if let Err(error) = state.spawn_nested_shell(None) {
+                warn!("Could not start the nested shell client: {error}");
+            }
+        }
+    })?;
+    Ok(())
+}
+
+fn run_winit() -> Result<(), Box<dyn Error>> {
+    let (mut event_loop, display_handle, socket_name) = create_wayland_loop()?;
+    let loop_handle = event_loop.handle();
+
+    let attributes = WindowAttributes::default()
+        .with_title("Flowork Smithay - Nested Compositor")
+        .with_inner_size(LogicalSize::new(1280.0, 720.0))
+        .with_resizable(true);
+    let (mut winit_backend, mut window_events) =
+        winit::init_from_attributes::<GlesRenderer>(attributes)?;
+    winit_backend.renderer().bind_wl_display(&display_handle)?;
+    let mode = Mode {
+        size: winit_backend.window_size(),
+        refresh: 60_000,
+    };
+    let output = Output::new(
+        "flowork-nested".into(),
+        PhysicalProperties {
+            size: (0, 0).into(),
+            subpixel: Subpixel::Unknown,
+            make: "Flowork".into(),
+            model: "Nested".into(),
+        },
+    );
+    output.change_current_state(
+        Some(mode),
+        Some(Transform::Flipped180),
+        None,
+        Some((0, 0).into()),
+    );
+    output.set_preferred(mode);
+
+    let (mut state, _ipc_socket_cleanup) = create_state(
+        GraphicsBackend::Winit(winit_backend),
+        output,
+        &display_handle,
+        &loop_handle,
+        &socket_name,
+        "flowork-nested",
+    )?;
+    start_xwayland(&display_handle, &loop_handle)?;
 
     info!("Nested Wayland socket ready: {socket_name}");
     info!("Connect a client with WAYLAND_DISPLAY={socket_name}; close the window to exit.");
@@ -1415,7 +2259,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         state.popup_manager.cleanup();
         // Avoid NVIDIA's failing buffer-age query; age zero forces a full repaint.
         let age = 0;
-        let (renderer, mut framebuffer) = state.backend.bind()?;
+        let backend = match &mut state.backend {
+            GraphicsBackend::Winit(backend) => backend,
+            #[cfg(feature = "drm")]
+            GraphicsBackend::Drm(_) => {
+                return Err("The DRM backend cannot be run through the Winit event loop.".into());
+            }
+        };
+        let (renderer, mut framebuffer) = backend.bind()?;
         let elements =
             space_render_elements::<_, Window, _>(renderer, [&state.space], &state.output, 1.0)?;
         let result = state.damage_tracker.render_output(
@@ -1427,7 +2278,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         )?;
         drop(framebuffer);
         if let Some(damage) = result.damage {
-            state.backend.submit(Some(damage))?;
+            backend.submit(Some(damage))?;
         }
 
         let output = state.output.clone();
@@ -1446,7 +2297,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         thread::sleep(Duration::from_millis(12));
     }
 
-    if let Some(child) = shell_child.as_mut() {
+    if let Some(child) = state.shell_child.as_mut() {
         if child.try_wait()?.is_none() {
             child.kill()?;
         }
@@ -1456,9 +2307,375 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+#[cfg(feature = "drm")]
+fn render_drm_frame(state: &mut FloworkState, frame_time: Duration) -> Result<(), Box<dyn Error>> {
+    let cursor_visible = !matches!(&state.cursor_image, CursorImageStatus::Hidden);
+    let cursor = match &state.cursor_image {
+        CursorImageStatus::Surface(surface) => {
+            let hotspot = compositor::with_states(surface, |states| {
+                states
+                    .data_map
+                    .get::<CursorImageSurfaceData>()
+                    .map(|data| data.lock().unwrap().hotspot)
+            })
+            .unwrap_or_default();
+            Some((
+                surface.clone(),
+                state.pointer.current_location() - hotspot.to_f64(),
+            ))
+        }
+        CursorImageStatus::Hidden | CursorImageStatus::Named(_) => None,
+    };
+    let GraphicsBackend::Drm(backend) = &mut state.backend else {
+        return Err("The DRM frame loop received a non-DRM backend.".into());
+    };
+    if !backend.active || backend.frame_pending {
+        return Ok(());
+    }
+
+    let output_scale = state.output.current_scale().fractional_scale();
+    let mut cursor_elements = Vec::new();
+    if cursor_visible {
+        // DRM elements composite in reverse order, so put the fallback before the client cursor.
+        let pointer_location = state
+            .pointer
+            .current_location()
+            .to_physical_precise_round(output_scale);
+        for (offset, buffer) in &state.named_cursor_parts {
+            let location = pointer_location + offset.to_physical_precise_round(output_scale);
+            cursor_elements.push(DrmRenderElement::CursorShape(
+                SolidColorRenderElement::from_buffer(
+                    buffer,
+                    location,
+                    output_scale,
+                    1.0,
+                    Kind::Cursor,
+                ),
+            ));
+        }
+    }
+    if let Some((surface, location)) = cursor {
+        let cursor_location = location.to_physical_precise_round(output_scale);
+        cursor_elements.extend(render_elements_from_surface_tree::<_, DrmRenderElement>(
+            &mut backend.renderer,
+            &surface,
+            cursor_location,
+            output_scale,
+            1.0,
+            Kind::Cursor,
+        ));
+    }
+    let space_elements =
+        space_render_elements(&mut backend.renderer, [&state.space], &state.output, 1.0)?
+            .into_iter()
+            .map(DrmRenderElement::Space)
+            .collect::<Vec<_>>();
+    let elements = compose_render_elements(cursor_elements, space_elements);
+    let frame_result = backend.output.render_frame(
+        &mut backend.renderer,
+        &elements,
+        [0.055, 0.075, 0.105, 1.0],
+        FrameFlags::empty(),
+    )?;
+    if frame_result.is_empty {
+        return Ok(());
+    }
+    if frame_result.needs_sync() {
+        if let PrimaryPlaneElement::Swapchain(element) = &frame_result.primary_element {
+            element.sync.wait()?;
+        }
+    }
+    backend.output.queue_frame(())?;
+    backend.frame_pending = true;
+
+    let output = state.output.clone();
+    for window in state.space.elements() {
+        window.send_frame(
+            &output,
+            frame_time,
+            Some(Duration::from_millis(16)),
+            |_, _| Some(output.clone()),
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "drm")]
+fn run_drm(timeout: Duration) -> Result<(), Box<dyn Error>> {
+    require_dedicated_tty()?;
+    let (mut event_loop, display_handle, socket_name) = create_wayland_loop()?;
+    let loop_handle = event_loop.handle();
+    let startup = create_drm_backend(&display_handle)?;
+    let seat_name = startup.backend._session.seat();
+    let (mut state, _ipc_socket_cleanup) = create_state(
+        GraphicsBackend::Drm(startup.backend),
+        startup.output,
+        &display_handle,
+        &loop_handle,
+        &socket_name,
+        &seat_name,
+    )?;
+    start_xwayland(&display_handle, &loop_handle)?;
+
+    let input_token = loop_handle.insert_source(
+        LibinputInputBackend::new(startup.input_context.clone()),
+        |event, _, state| state.handle_input(event),
+    )?;
+    let mut input_context = startup.input_context;
+    let session_token =
+        loop_handle.insert_source(startup.session_notifier, move |event, _, state| {
+            let GraphicsBackend::Drm(backend) = &mut state.backend else {
+                return;
+            };
+            match event {
+                SessionEvent::PauseSession => {
+                    input_context.suspend();
+                    backend.output_manager.pause();
+                    backend.active = false;
+                    backend.frame_pending = false;
+                    info!("libseat paused the DRM session; rendering and input are suspended.");
+                }
+                SessionEvent::ActivateSession => {
+                    if let Err(error) = input_context.resume() {
+                        warn!("Could not resume libinput after VT activation: {error:?}");
+                    }
+                    match backend.output_manager.activate(false) {
+                        Ok(()) => {
+                            backend.active = true;
+                            backend.frame_pending = false;
+                            info!("libseat activated the DRM session; rendering resumed.");
+                        }
+                        Err(error) => {
+                            backend.active = false;
+                            warn!("Could not reactivate the DRM output: {error}");
+                        }
+                    }
+                }
+            }
+        })?;
+    let device_token =
+        loop_handle.insert_source(startup.device_notifier, |event, _, state| match event {
+            DrmEvent::VBlank(crtc) => {
+                let GraphicsBackend::Drm(backend) = &mut state.backend else {
+                    return;
+                };
+                if crtc == backend.output.crtc() {
+                    if let Err(error) = backend.output.frame_submitted() {
+                        backend.frame_pending = false;
+                        warn!("Could not release the completed DRM frame: {error}");
+                    } else {
+                        backend.frame_pending = false;
+                    }
+                }
+            }
+            DrmEvent::Error(error) => warn!("DRM device event failed: {error}"),
+        })?;
+
+    info!(
+        "DRM Wayland socket ready: {socket_name}. Test run is bounded to {} seconds.",
+        timeout.as_secs()
+    );
+    let started = Instant::now();
+    while started.elapsed() < timeout {
+        event_loop.dispatch(Some(Duration::from_millis(8)), &mut state)?;
+        state.space.refresh();
+        state.popup_manager.cleanup();
+        render_drm_frame(&mut state, started.elapsed())?;
+        state.display_handle.flush_clients()?;
+    }
+
+    if let Some(child) = state.shell_child.as_mut() {
+        if child.try_wait()?.is_none() {
+            child.kill()?;
+        }
+        let _ = child.wait()?;
+    }
+    loop_handle.remove(device_token);
+    loop_handle.remove(session_token);
+    loop_handle.remove(input_token);
+    let (mut session, device_fd) = match &mut state.backend {
+        GraphicsBackend::Drm(backend) => {
+            backend.output_manager.pause();
+            (backend._session.clone(), backend.device_fd.clone())
+        }
+        GraphicsBackend::Winit(_) => {
+            return Err("The DRM runner lost ownership of its DRM backend.".into());
+        }
+    };
+    drop(state);
+    let device_fd = {
+        let owned_device = device_fd.device_fd();
+        drop(device_fd);
+        owned_device
+    };
+    let device_fd = device_fd
+        .try_into()
+        .map_err(|_| io::Error::other("DRM device is still referenced during shutdown."))?;
+    session.close(device_fd)?;
+    info!("Bounded DRM test run ended; compositor resources are being released.");
+    Ok(())
+}
+
+enum RunMode {
+    Winit,
+    Drm { timeout: Duration },
+    Help,
+}
+
+fn parse_run_mode(args: &[String]) -> Result<RunMode, Box<dyn Error>> {
+    let mut backend = None;
+    let mut timeout_secs = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--help" | "-h" if args.len() == 1 => return Ok(RunMode::Help),
+            "--backend" if backend.is_none() && index + 1 < args.len() => {
+                backend = Some(args[index + 1].as_str());
+                index += 2;
+            }
+            "--timeout-seconds" if timeout_secs.is_none() && index + 1 < args.len() => {
+                let seconds: u64 = args[index + 1].parse()?;
+                if !(1..=60).contains(&seconds) {
+                    return Err("DRM timeout must be between 1 and 60 seconds.".into());
+                }
+                timeout_secs = Some(seconds);
+                index += 2;
+            }
+            option => return Err(format!("Unknown or incomplete option: {option}").into()),
+        }
+    }
+
+    match (backend.unwrap_or("winit"), timeout_secs) {
+        ("winit", None) => Ok(RunMode::Winit),
+        ("winit", Some(_)) => Err("--timeout-seconds is only valid with --backend drm.".into()),
+        ("drm", Some(seconds)) => Ok(RunMode::Drm {
+            timeout: Duration::from_secs(seconds),
+        }),
+        ("drm", None) => {
+            Err("The DRM backend requires --timeout-seconds (1-60) for a bounded test run.".into())
+        }
+        (name, _) => Err(format!("Unknown compositor backend: {name}").into()),
+    }
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
+    tracing_subscriber::fmt().with_target(false).init();
+    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    match parse_run_mode(&args)? {
+        RunMode::Winit => run_winit(),
+        RunMode::Drm { timeout } => {
+            #[cfg(feature = "drm")]
+            {
+                run_drm(timeout)
+            }
+            #[cfg(not(feature = "drm"))]
+            {
+                let _ = timeout;
+                Err("The DRM backend is not enabled; rebuild with --features drm.".into())
+            }
+        }
+        RunMode::Help => {
+            println!(
+                "Usage: flowork-compositor [--backend winit]\\n       flowork-compositor --backend drm --timeout-seconds <1-60>\\n\\nThe default Winit backend runs nested. DRM is opt-in and restricted to active tty3."
+            );
+            Ok(())
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn winit_remains_the_default_backend() {
+        assert!(matches!(parse_run_mode(&[]), Ok(RunMode::Winit)));
+        assert!(matches!(
+            parse_run_mode(&["--backend".into(), "winit".into()]),
+            Ok(RunMode::Winit)
+        ));
+    }
+
+    #[test]
+    fn mrflow_cli_shortcut_requires_control_and_m_key() {
+        assert!(is_mrflow_cli_shortcut(
+            Some(Keysym::from(keysyms::KEY_m)),
+            true
+        ));
+        assert!(is_mrflow_cli_shortcut(
+            Some(Keysym::from(keysyms::KEY_M)),
+            true
+        ));
+        assert!(!is_mrflow_cli_shortcut(
+            Some(Keysym::from(keysyms::KEY_m)),
+            false
+        ));
+        assert!(!is_mrflow_cli_shortcut(
+            Some(Keysym::from(keysyms::KEY_a)),
+            true
+        ));
+        assert!(!is_mrflow_cli_shortcut(None, true));
+    }
+
+    #[test]
+    fn nested_wayland_clients_do_not_inherit_host_display_or_niri_socket() {
+        let mut command = Command::new("env");
+        command
+            .env("DISPLAY", ":host")
+            .env("NIRI_SOCKET", "/tmp/host-niri.sock")
+            .env("WAYLAND_DISPLAY", "wayland-host");
+        configure_nested_wayland_client(&mut command, "wayland-flowork");
+
+        let output = command.output().expect("env command should launch");
+        assert!(output.status.success());
+        let environment = String::from_utf8(output.stdout).expect("env output is UTF-8");
+        assert!(environment
+            .lines()
+            .any(|entry| entry == "WAYLAND_DISPLAY=wayland-flowork"));
+        assert!(!environment
+            .lines()
+            .any(|entry| entry.starts_with("DISPLAY=")));
+        assert!(!environment
+            .lines()
+            .any(|entry| entry.starts_with("NIRI_SOCKET=")));
+    }
+
+    #[test]
+    fn drm_requires_a_bounded_test_duration() {
+        assert!(matches!(
+            parse_run_mode(&[
+                "--backend".into(),
+                "drm".into(),
+                "--timeout-seconds".into(),
+                "45".into(),
+            ]),
+            Ok(RunMode::Drm { timeout }) if timeout == Duration::from_secs(45)
+        ));
+        assert!(matches!(
+            parse_run_mode(&[
+                "--backend".into(),
+                "drm".into(),
+                "--timeout-seconds".into(),
+                "60".into(),
+            ]),
+            Ok(RunMode::Drm { timeout }) if timeout == Duration::from_secs(60)
+        ));
+        assert!(parse_run_mode(&["--backend".into(), "drm".into()]).is_err());
+        assert!(parse_run_mode(&[
+            "--backend".into(),
+            "drm".into(),
+            "--timeout-seconds".into(),
+            "0".into(),
+        ])
+        .is_err());
+        assert!(parse_run_mode(&[
+            "--backend".into(),
+            "drm".into(),
+            "--timeout-seconds".into(),
+            "61".into(),
+        ])
+        .is_err());
+    }
 
     #[test]
     fn resizing_top_left_keeps_the_opposite_corner_fixed() {
@@ -1561,5 +2778,34 @@ mod tests {
             window_placement_geometry(location, geometry, (1012, 758).into()),
             Rectangle::new(location, (1012, 758).into())
         );
+    }
+
+    #[test]
+    fn clamping_pointer_location_stays_within_output_geometry() {
+        let output_geometry = Rectangle::new((0, 0).into(), (2560, 1080).into());
+        let current = (2550.0, 1070.0).into();
+        let delta = (50.0, 50.0).into();
+
+        let clamped = clamp_pointer_location(current, delta, output_geometry);
+        assert_eq!(clamped, (2559.0, 1079.0).into());
+        assert!(output_geometry.contains(clamped.to_i32_round()));
+    }
+
+    #[test]
+    fn compose_render_elements_places_cursor_in_front_of_space_elements() {
+        let cursor_elements = vec!["cursor_part_1", "cursor_part_2"];
+        let space_elements = vec!["desktop_background", "app_window"];
+
+        let composed = compose_render_elements(cursor_elements, space_elements);
+        assert_eq!(
+            composed,
+            vec![
+                "cursor_part_1",
+                "cursor_part_2",
+                "desktop_background",
+                "app_window"
+            ]
+        );
+        assert_eq!(composed.first(), Some(&"cursor_part_1"));
     }
 }

@@ -9,7 +9,9 @@ export struct SystemStatusData {
     wifi-is-placeholder: bool,
     volume-percent: int,
     volume-label: string,
+    volume-muted: bool,
     volume-is-placeholder: bool,
+    volume-control-error: string,
     battery-percent: int,
     battery-label: string,
     battery-is-placeholder: bool,
@@ -32,6 +34,8 @@ export component TopPanel inherits Rectangle {
     callback toggle-power-menu();
     callback toggle-file-browser();
     callback toggle-status-popover();
+    callback set-volume(float);
+    callback toggle-mute();
     callback focus-app(string);
     callback close-app(string);
 
@@ -288,7 +292,7 @@ export component TopPanel inherits Rectangle {
                         background: transparent;
                         VolumeIcon {
                             y: (parent.height - self.height) / 2;
-                            icon-color: #e2eaf6;
+                            icon-color: root.status.volume-muted ? FloworkTheme.accent-amber : #e2eaf6;
                         }
                     }
 

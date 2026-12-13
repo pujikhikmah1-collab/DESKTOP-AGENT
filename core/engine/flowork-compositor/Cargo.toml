@@ -5,10 +5,17 @@ edition = "2021"
 publish = false
 
 [features]
+drm = [
+    "smithay/backend_drm",
+    "smithay/backend_gbm",
+    "smithay/backend_libinput",
+    "smithay/backend_session_libseat",
+    "smithay/backend_udev",
+]
 drm-probe = ["smithay/backend_session_libseat", "smithay/backend_udev"]
 
 [dependencies]
-smithay = { version = "=0.7.0", default-features = false, features = ["backend_winit", "desktop", "wayland_frontend", "use_system_lib"] }
+smithay = { version = "=0.7.0", default-features = false, features = ["backend_winit", "desktop", "wayland_frontend", "use_system_lib", "xwayland"] }
 serde_json = "1"
 tracing = "0.1"
 tracing-subscriber = "0.3"

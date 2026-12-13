@@ -20,6 +20,129 @@ pub enum LaunchOutcome {
     Spawned(String),
 }
 
+fn is_chromium_app(app: &AppItem) -> bool {
+    let executable = Path::new(&app.program)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(&app.program)
+        .to_ascii_lowercase();
+    executable.contains("chrome")
+        || executable.contains("chromium")
+        || app.id.to_ascii_lowercase().contains("chrome")
+        || app.id.to_ascii_lowercase().contains("chromium")
+        || app.name.to_ascii_lowercase().contains("chrome")
+        || app.name.to_ascii_lowercase().contains("chromium")
+}
+
+fn is_vscode_app(app: &AppItem) -> bool {
+    let executable = Path::new(&app.program)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(&app.program)
+        .to_ascii_lowercase();
+    matches!(executable.as_str(), "code" | "code-oss" | "codium")
+        || app.id.to_ascii_lowercase().contains("visual-studio-code")
+        || app.id.to_ascii_lowercase().contains("vscode")
+        || matches!(
+            app.name.to_ascii_lowercase().as_str(),
+            "code" | "visual studio code"
+        )
+}
+
+fn chromium_nested_args(args: &[String], profile_dir: &Path) -> Vec<String> {
+    let mut nested_args = Vec::with_capacity(args.len() + 2);
+    let mut skip_next = false;
+
+    for arg in args {
+        if skip_next {
+            skip_next = false;
+            continue;
+        }
+
+        if arg == "--ozone-platform" || arg == "--user-data-dir" {
+            skip_next = true;
+        } else if arg.starts_with("--ozone-platform=") || arg.starts_with("--user-data-dir=") {
+            continue;
+        } else {
+            nested_args.push(arg.clone());
+        }
+    }
+
+    nested_args.push("--ozone-platform=wayland".into());
+    nested_args.push(format!("--user-data-dir={}", profile_dir.display()));
+    nested_args
+}
+
+fn vscode_nested_args(args: &[String], profile_dir: &Path) -> Vec<String> {
+    let mut nested_args = Vec::with_capacity(args.len() + 3);
+    let mut skip_next = false;
+
+    for arg in args {
+        if skip_next {
+            skip_next = false;
+            continue;
+        }
+
+        if arg == "--user-data-dir" {
+            skip_next = true;
+        } else if arg == "--reuse-window" || arg.starts_with("--user-data-dir=") {
+            continue;
+        } else {
+            nested_args.push(arg.clone());
+        }
+    }
+
+    nested_args.push("--new-window".into());
+    nested_args.push("--ozone-platform=wayland".into());
+    nested_args.push(format!("--user-data-dir={}", profile_dir.display()));
+    nested_args
+}
+
+fn nested_app_profile_dir(app_kind: &str) -> Result<PathBuf, String> {
+    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .ok_or_else(|| "XDG_RUNTIME_DIR is not set for the nested session.".to_string())?;
+    Ok(runtime_dir.join(format!("flowork-nested-{app_kind}-{}", std::process::id())))
+}
+
+fn application_command(
+    app: &AppItem,
+    nested_wayland_display: Option<&str>,
+    nested_x11_display: Option<&str>,
+    nested_app_profile: Option<&Path>,
+) -> Command {
+    let args = match nested_app_profile {
+        Some(profile_dir) if is_chromium_app(app) => chromium_nested_args(&app.args, profile_dir),
+        Some(profile_dir) if is_vscode_app(app) => vscode_nested_args(&app.args, profile_dir),
+        _ => app.args.clone(),
+    };
+    let mut command = if nested_wayland_display.is_some() {
+        let mut command = Command::new("dbus-run-session");
+        command.arg("--").arg(&app.program).args(&args);
+        command
+    } else {
+        let mut command = Command::new(&app.program);
+        command.args(&args);
+        command
+    };
+
+    if let Some(socket_name) = nested_wayland_display {
+        command
+            .env("WAYLAND_DISPLAY", socket_name)
+            .env_remove("DISPLAY")
+            .env_remove("NIRI_SOCKET")
+            .env("GDK_BACKEND", "wayland,x11")
+            .env_remove("QT_QPA_PLATFORM")
+            .env_remove("SDL_VIDEODRIVER")
+            .env("ELECTRON_OZONE_PLATFORM_HINT", "auto");
+        if let Some(display) = nested_x11_display {
+            command.env("DISPLAY", display);
+        }
+    }
+
+    command
+}
+
 pub fn load_application_catalog() -> Vec<AppItem> {
     let mut apps = default_catalog();
     let mut seen_ids: HashSet<String> = apps.iter().map(|a| a.id.clone()).collect();
@@ -71,8 +194,7 @@ pub fn filter_apps(catalog: &[AppItem], query: &str, category: &str) -> Vec<AppI
         .collect()
 }
 
-/// Launches an application directly via `Command::new(program).args(args)`.
-/// Never passes user input through a shell (`sh -c`).
+/// Never passes application commands through a shell (`sh -c`).
 pub fn launch_application(app: &AppItem) -> Result<LaunchOutcome, String> {
     if app.is_internal_file_browser {
         return Ok(LaunchOutcome::OpenFileBrowser);
@@ -97,14 +219,40 @@ pub fn launch_application(app: &AppItem) -> Result<LaunchOutcome, String> {
         ));
     }
 
-    Command::new(&app.program)
-        .args(&app.args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map(|_| LaunchOutcome::Spawned(app.name.clone()))
-        .map_err(|err| format!("Could not launch '{}' ({}): {}", app.name, app.program, err))
+    let nested_wayland_display = if std::env::var("FLOWORK_NESTED_SHELL").as_deref() == Ok("1") {
+        Some(std::env::var("WAYLAND_DISPLAY").map_err(|_| {
+            "Nested launcher is enabled, but WAYLAND_DISPLAY is not set.".to_string()
+        })?)
+    } else {
+        None
+    };
+    let nested_x11_display = nested_wayland_display
+        .as_ref()
+        .and_then(|_| std::env::var("FLOWORK_NESTED_X11_DISPLAY").ok());
+    let nested_app_profile = if nested_wayland_display.is_some() {
+        if is_chromium_app(app) {
+            Some(nested_app_profile_dir("chrome")?)
+        } else if is_vscode_app(app) {
+            Some(nested_app_profile_dir("vscode")?)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    application_command(
+        app,
+        nested_wayland_display.as_deref(),
+        nested_x11_display.as_deref(),
+        nested_app_profile.as_deref(),
+    )
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::inherit())
+    .spawn()
+    .map(|_| LaunchOutcome::Spawned(app.name.clone()))
+    .map_err(|err| format!("Could not launch '{}' ({}): {}", app.name, app.program, err))
 }
 
 fn default_catalog() -> Vec<AppItem> {
@@ -377,5 +525,130 @@ mod tests {
             launch_application(&files),
             Ok(LaunchOutcome::OpenFileBrowser)
         );
+    }
+
+    #[test]
+    fn nested_app_launch_uses_private_wayland_and_dbus_sessions() {
+        let app = AppItem {
+            id: "test".into(),
+            name: "Test App".into(),
+            category: "Tools".into(),
+            description: String::new(),
+            program: "test-app".into(),
+            args: vec!["--new-window".into()],
+            is_internal_file_browser: false,
+        };
+
+        let command = application_command(&app, Some("wayland-flowork"), Some(":9"), None);
+
+        assert_eq!(command.get_program(), "dbus-run-session");
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            vec!["--", "test-app", "--new-window"]
+        );
+        let envs = command.get_envs().collect::<Vec<_>>();
+        assert!(envs.iter().any(|(key, value)| *key == "WAYLAND_DISPLAY"
+            && *value == Some(std::ffi::OsStr::new("wayland-flowork"))));
+        assert!(envs
+            .iter()
+            .any(|(key, value)| *key == "DISPLAY" && *value == Some(std::ffi::OsStr::new(":9"))));
+        assert!(envs
+            .iter()
+            .any(|(key, value)| *key == "NIRI_SOCKET" && value.is_none()));
+        assert!(envs.iter().any(|(key, value)| {
+            *key == "GDK_BACKEND" && *value == Some(std::ffi::OsStr::new("wayland,x11"))
+        }));
+        assert!(envs.iter().any(|(key, value)| {
+            *key == "ELECTRON_OZONE_PLATFORM_HINT" && *value == Some(std::ffi::OsStr::new("auto"))
+        }));
+        for key in ["QT_QPA_PLATFORM", "SDL_VIDEODRIVER"] {
+            assert!(envs
+                .iter()
+                .any(|(name, value)| *name == key && value.is_none()));
+        }
+    }
+
+    #[test]
+    fn nested_chrome_launch_forces_wayland_and_uses_a_separate_profile() {
+        let app = AppItem {
+            id: "google-chrome".into(),
+            name: "Google Chrome".into(),
+            category: "Tools".into(),
+            description: String::new(),
+            program: "google-chrome-stable".into(),
+            args: vec![
+                "--ozone-platform=x11".into(),
+                "--user-data-dir=/home/user/.config/chrome".into(),
+                "--new-window".into(),
+            ],
+            is_internal_file_browser: false,
+        };
+        let profile_dir = Path::new("/run/user/1000/flowork-nested-chrome-42");
+
+        let command =
+            application_command(&app, Some("wayland-flowork"), Some(":9"), Some(profile_dir));
+
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            vec![
+                "--",
+                "google-chrome-stable",
+                "--new-window",
+                "--ozone-platform=wayland",
+                "--user-data-dir=/run/user/1000/flowork-nested-chrome-42",
+            ]
+        );
+    }
+
+    #[test]
+    fn nested_vscode_launch_uses_a_private_profile_and_new_wayland_window() {
+        let app = AppItem {
+            id: "code".into(),
+            name: "Visual Studio Code".into(),
+            category: "Developer".into(),
+            description: String::new(),
+            program: "/usr/share/code/code".into(),
+            args: vec![
+                "--reuse-window".into(),
+                "--user-data-dir=/home/user/.config/Code".into(),
+                "--file-write".into(),
+            ],
+            is_internal_file_browser: false,
+        };
+        let profile_dir = Path::new("/run/user/1000/flowork-nested-vscode-42");
+
+        let command =
+            application_command(&app, Some("wayland-flowork"), Some(":9"), Some(profile_dir));
+
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            vec![
+                "--",
+                "/usr/share/code/code",
+                "--file-write",
+                "--new-window",
+                "--ozone-platform=wayland",
+                "--user-data-dir=/run/user/1000/flowork-nested-vscode-42",
+            ]
+        );
+    }
+
+    #[test]
+    fn normal_app_launch_does_not_wrap_or_override_environment() {
+        let app = AppItem {
+            id: "test".into(),
+            name: "Test App".into(),
+            category: "Tools".into(),
+            description: String::new(),
+            program: "test-app".into(),
+            args: vec!["--new-window".into()],
+            is_internal_file_browser: false,
+        };
+
+        let command = application_command(&app, None, None, None);
+
+        assert_eq!(command.get_program(), "test-app");
+        assert_eq!(command.get_args().collect::<Vec<_>>(), vec!["--new-window"]);
+        assert!(command.get_envs().next().is_none());
     }
 }

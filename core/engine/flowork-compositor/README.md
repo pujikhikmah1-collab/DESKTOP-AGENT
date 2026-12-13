@@ -29,6 +29,33 @@ opens and closes DRM device nodes through libseat, but does not scan
 connectors, initialize a renderer, or change display modes. It is only a
 preflight; it does not enable the compositor's DRM backend.
 
+## Experimental DRM backend
+
+The Winit backend remains the default. The DRM runner is opt-in and requires
+the `drm` feature, the active dedicated `tty3`, and an explicit timeout. It
+selects one GPU and one connected output, initializes GBM/EGL rendering, and
+uses libinput and libseat pause/activate events:
+
+```sh
+cargo run --manifest-path core/engine/flowork-compositor/Cargo.toml \
+  --features drm --bin flowork-compositor -- --backend drm --timeout-seconds 60
+```
+
+Run only from a local shell attached directly to the active `tty3`; do not
+launch this from `tty1`, a terminal emulator, or a systemd unit. The guard
+rejects other contexts before opening a libseat session. Once the guard and
+session checks pass, startup scans connectors and may modeset the selected
+output. The run exits after the required 1-60 second timeout and releases
+the libseat DRM device. VT pause stops rendering and input; activation
+reinitializes output state before rendering resumes. No hardware run has been
+performed for this backend yet; successful compilation is not evidence that
+the selected GPU, output, or recovery path works on hardware.
+
+For DRM testing, the compositor overlays a small high-contrast crosshair
+whenever the client has not hidden the cursor, including over client-provided
+cursor surfaces. This diagnostic fallback keeps the pointer visible while
+client cursor rendering is being validated.
+
 Validated `xdg_toplevel.move` requests move a window while the initiating
 pointer button is held. New toplevels are given an initial size based on the
 output and placed separately so multiple clients can remain visible. A
@@ -45,7 +72,7 @@ to the output, handles reposition requests, and uses Smithay's popup grabs.
 The native popup demo has been used to validate nested popup dismissal,
 repositioning, edge placement, and keyboard focus return. This is still a
 nested prototype: it does not take over DRM/TTY or change Niri, the active
-session, or the installed Slint desktop.
+session, or the installed Slint desktop when using the default Winit backend.
 
 ## Run
 
@@ -84,12 +111,21 @@ FLOWORK_SHELL_EXECUTABLE=/opt/floworkos/engine/flowork-slint-preview/target/debu
 ```
 
 The compositor gives that process its private `WAYLAND_DISPLAY`, sets
-`FLOWORK_NESTED_SHELL=1`, and removes `NIRI_SOCKET`. The shell toplevel is
-configured fullscreen at the output origin and is excluded from ordinary
-window placement, so other clients map above it instead of beside it. In
-nested mode the Slint app does not query or control host Niri windows, and its
-power actions are disabled. The compositor creates a private Unix socket in
-`XDG_RUNTIME_DIR` (mode `0600`) and passes its path as
+`FLOWORK_NESTED_SHELL=1`, removes the host `DISPLAY` and `NIRI_SOCKET`, and
+starts a private XWayland server. It passes the resulting X11 display to the
+shell as `FLOWORK_NESTED_X11_DISPLAY`. Applications launched by the shell use
+the private Wayland socket, the private XWayland display, and a fresh D-Bus
+session, preventing many applications from forwarding their launch request to
+Niri. GTK prefers Wayland with X11 fallback; Qt and SDL choose their available
+backend. Chromium apps receive the Wayland Ozone backend and a session-specific
+temporary profile. VS Code also receives a session-specific profile and a new
+Wayland window. X11 clipboard transfers and host-session D-Bus services such as
+portals are not integrated yet. The shell toplevel is configured fullscreen at
+the output origin and is excluded from ordinary window placement, so other
+clients map above it instead of beside it. In nested mode the Slint app does
+not query or control host Niri windows, and its power actions are disabled. The
+compositor creates a private Unix socket in `XDG_RUNTIME_DIR` (mode `0600`) and
+passes its path as
 `FLOWORK_NESTED_IPC_SOCKET`. The newline-delimited protocol accepts `list`,
 `focus<TAB><window-id>`, and `close<TAB><window-id>`; responses are JSON.
 The shell uses it to populate the running-app strip and focus or close nested
@@ -100,6 +136,14 @@ Enter launched it on the nested socket, where it mapped above the shell.
 The IPC list, focus, and close actions were also runtime-tested against a
 nested Alacritty window. Closing the compositor window normally stops the
 shell child and removes both private sockets.
+
+## MrFlow CLI shortcut
+
+Press `Ctrl+M` in the compositor to open MrFlow CLI in a new Alacritty window.
+The terminal uses the compositor's private Wayland socket, so it appears in the
+same session rather than being redirected to the host desktop. `alacritty` and
+`mrflow` must be available in `PATH`; launch failures are written to the
+compositor log.
 
 ## Multiple windows and resize
 

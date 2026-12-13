@@ -1,4 +1,5 @@
 import { FloworkTheme } from "theme.slint";
+import { Slider } from "std-widgets.slint";
 import { TopPanel, SystemStatusData, RunningAppEntry } from "top_panel.slint";
 import { DesktopLauncher, AppEntry } from "launcher.slint";
 import {
@@ -59,7 +60,9 @@ export component MainWindow inherits Window {
         wifi-is-placeholder: true,
         volume-percent: 68,
         volume-label: "Volume 68% (placeholder)",
+        volume-muted: false,
         volume-is-placeholder: true,
+        volume-control-error: "",
         battery-percent: 82,
         battery-label: "Battery 82% (placeholder)",
         battery-is-placeholder: true,
@@ -136,6 +139,8 @@ export component MainWindow inherits Window {
     callback power-action-confirmed(string);
     callback focus-running-app(string);
     callback close-running-app(string);
+    callback set-system-volume(float);
+    callback toggle-system-mute();
 
     // File Manager callbacks
     callback file-navigate-path(string);
@@ -353,6 +358,8 @@ export component MainWindow inherits Window {
 
             focus-app(window-id) => { root.focus-running-app(window-id); }
             close-app(window-id) => { root.close-running-app(window-id); }
+            set-volume(percent) => { root.set-system-volume(percent); }
+            toggle-mute => { root.toggle-system-mute(); }
 
             toggle-power-menu => {
                 root.status-popover-open = false;
@@ -634,7 +641,7 @@ export component MainWindow inherits Window {
         // Preserved Top-Right System Status Popover
         if root.status-popover-open : Rectangle {
             width: 310px;
-            height: 152px;
+            height: 212px;
             x: parent.width - self.width - 14px;
             y: root.top-bar-height + 8px;
             border-radius: 10px;
@@ -649,24 +656,51 @@ export component MainWindow inherits Window {
                 spacing: 8px;
 
                 Text {
-                    text: "System Status (Slint Preview)";
+                    text: "System Status";
                     color: FloworkTheme.text-primary;
                     font-size: 12.5px;
                     font-weight: 600;
                 }
 
                 Text {
-                    text: "Wi-Fi: " + root.system-status.wifi-label;
+                    text: "Internet: " + root.system-status.wifi-label;
                     color: root.system-status.wifi-is-placeholder ? FloworkTheme.accent-amber : FloworkTheme.text-secondary;
                     font-size: 12px;
                     overflow: elide;
                 }
 
-                Text {
-                    text: "Audio: " + root.system-status.volume-label;
-                    color: root.system-status.volume-is-placeholder ? FloworkTheme.accent-amber : FloworkTheme.text-secondary;
-                    font-size: 12px;
-                    overflow: elide;
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    Text {
+                        text: "Audio: " + root.system-status.volume-label;
+                        color: root.system-status.volume-is-placeholder ? FloworkTheme.accent-amber : FloworkTheme.text-secondary;
+                        font-size: 12px;
+                        overflow: elide;
+                    }
+
+                    TouchArea {
+                        width: 44px;
+                        height: 18px;
+                        mouse-cursor: pointer;
+                        clicked => { root.toggle-system-mute(); }
+
+                        Text {
+                            text: root.system-status.volume-muted ? "Unmute" : "Mute";
+                            color: FloworkTheme.accent-cyan;
+                            font-size: 11px;
+                            horizontal-alignment: right;
+                        }
+                    }
+                }
+
+                Slider {
+                    minimum: 0;
+                    maximum: 100;
+                    step: 1;
+                    value: root.system-status.volume-percent;
+                    enabled: !root.system-status.volume-is-placeholder;
+                    released(value) => { root.set-system-volume(value); }
                 }
 
                 Text {
@@ -676,8 +710,15 @@ export component MainWindow inherits Window {
                     overflow: elide;
                 }
 
+                if root.system-status.volume-control-error != "" : Text {
+                    text: "Audio control failed: " + root.system-status.volume-control-error;
+                    color: FloworkTheme.accent-amber;
+                    font-size: 10.5px;
+                    wrap: word-wrap;
+                }
+
                 Text {
-                    text: "Read-only preview. Amber items use placeholder values.";
+                    text: "NetworkManager status · PulseAudio-compatible volume control";
                     color: FloworkTheme.text-muted;
                     font-size: 10.5px;
                 }

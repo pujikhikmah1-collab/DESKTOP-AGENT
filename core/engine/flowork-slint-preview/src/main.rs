@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use slint::{Color, Image, ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -35,7 +37,10 @@ use crate::file_browser::{
 use crate::launcher::{
     filter_apps, launch_application, load_application_catalog, AppItem, LaunchOutcome,
 };
-use crate::system_status::read_system_status;
+use crate::system_status::{
+    read_system_status, read_volume_status, set_system_volume, toggle_system_mute,
+    HostStatusSnapshot,
+};
 use crate::window_tracker::{
     close_running_window, display_title, focus_running_window, list_running_windows, RunningWindow,
 };
@@ -192,8 +197,7 @@ fn to_slint_file_entry(idx: usize, entry: &FsEntry, selected: bool) -> FileEntry
     }
 }
 
-fn sync_system_status(ui: &MainWindow) {
-    let snap = read_system_status();
+fn apply_system_status(ui: &MainWindow, snap: HostStatusSnapshot) {
     ui.set_system_status(SystemStatusData {
         clock_text: SharedString::from(snap.clock_text),
         wifi_label: SharedString::from(snap.wifi_label),
@@ -201,11 +205,54 @@ fn sync_system_status(ui: &MainWindow) {
         wifi_is_placeholder: snap.wifi_is_placeholder,
         volume_percent: snap.volume_percent,
         volume_label: SharedString::from(snap.volume_label),
+        volume_muted: snap.volume_muted,
         volume_is_placeholder: snap.volume_is_placeholder,
+        volume_control_error: SharedString::default(),
         battery_percent: snap.battery_percent,
         battery_label: SharedString::from(snap.battery_label),
         battery_is_placeholder: snap.battery_is_placeholder,
     });
+}
+
+fn refresh_system_status_async(ui_weak: slint::Weak<MainWindow>, refreshing: Arc<AtomicBool>) {
+    if refreshing
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+
+    std::thread::spawn(move || {
+        let snapshot = read_system_status();
+        let refreshing_on_ui_thread = Arc::clone(&refreshing);
+        if slint::invoke_from_event_loop(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                apply_system_status(&ui, snapshot);
+            }
+            refreshing_on_ui_thread.store(false, Ordering::Release);
+        })
+        .is_err()
+        {
+            refreshing.store(false, Ordering::Release);
+        }
+    });
+}
+
+fn sync_volume_status(ui: &MainWindow) {
+    let volume = read_volume_status();
+    let mut status = ui.get_system_status();
+    status.volume_percent = volume.percent;
+    status.volume_label = SharedString::from(volume.label);
+    status.volume_muted = volume.muted;
+    status.volume_is_placeholder = volume.is_placeholder;
+    status.volume_control_error = SharedString::default();
+    ui.set_system_status(status);
+}
+
+fn set_volume_control_error(ui: &MainWindow, error: String) {
+    let mut status = ui.get_system_status();
+    status.volume_control_error = SharedString::from(error);
+    ui.set_system_status(status);
 }
 
 fn sync_launcher_ui(ui: &MainWindow, state: &mut LauncherState) {
@@ -952,7 +999,6 @@ fn main() -> Result<(), slint::PlatformError> {
         context_menu: MenuContextState::default(),
     }));
 
-    sync_system_status(&ui);
     sync_running_apps(&ui);
     sync_launcher_ui(&ui, &mut launcher_state.borrow_mut());
     reload_directory(&ui, &mut fm_state.borrow_mut(), initial_dir);
@@ -981,12 +1027,49 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_set_system_volume(move |percent| {
+            let result = set_system_volume(percent.round() as i32);
+            if let Some(ui) = ui_weak.upgrade() {
+                sync_volume_status(&ui);
+                if let Err(error) = result {
+                    set_volume_control_error(&ui, error);
+                }
+            }
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_toggle_system_mute(move || {
+            let result = toggle_system_mute();
+            if let Some(ui) = ui_weak.upgrade() {
+                sync_volume_status(&ui);
+                if let Err(error) = result {
+                    set_volume_control_error(&ui, error);
+                }
+            }
+        });
+    }
+
+    let status_refreshing = Arc::new(AtomicBool::new(false));
+    refresh_system_status_async(ui.as_weak(), Arc::clone(&status_refreshing));
+
     let status_timer = Timer::default();
     {
         let ui_weak = ui.as_weak();
-        status_timer.start(TimerMode::Repeated, Duration::from_secs(1), move || {
+        let refreshing = Arc::clone(&status_refreshing);
+        status_timer.start(TimerMode::Repeated, Duration::from_secs(15), move || {
+            refresh_system_status_async(ui_weak.clone(), Arc::clone(&refreshing));
+        });
+    }
+
+    let running_apps_timer = Timer::default();
+    {
+        let ui_weak = ui.as_weak();
+        running_apps_timer.start(TimerMode::Repeated, Duration::from_secs(1), move || {
             if let Some(ui) = ui_weak.upgrade() {
-                sync_system_status(&ui);
                 sync_running_apps(&ui);
             }
         });

@@ -1,15 +1,15 @@
 {
   "format_version": "1.1",
-  "generated_at": "2026-12-13T21:11:57Z",
+  "generated_at": "2026-12-13T23:55:13Z",
   "version": "1.0.1",
-  "manifest_id": "96dd33227a93074de52140ac7e49f538f9da361863bd93a7844b364685e90ab6",
+  "manifest_id": "b141901c0c6341fb011c66c5a187c9bffbde01c3101fd51406e1b1a2d447ed14",
   "commit": "",
   "branch": "main",
   "repository": "https://github.com/pujikhikmah1-collab/DESKTOP-AGENT.git",
   "raw_base_url": "https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/main",
   "total_files": 4250,
   "total_symlinks": 279,
-  "total_bytes": 1027784072,
+  "total_bytes": 1027988279,
   "files": {
     "core/.gitignore": {
       "sha256": "b639b3ceac47da8b9a5467d315d59dbf8119ff2e31bf6902d2357b3993680abb",
@@ -8400,8 +8400,8 @@
       "target": "/opt/floworkos/engine/flowork_stealth/gui/flowork-stealth-gui.py"
     },
     "core/engine/flowork-slint-preview/README.md": {
-      "sha256": "e8bb79289e37da752ad4b5f83c2aa47372a4936efb695d9baf6fa73512687007",
-      "size": 2156,
+      "sha256": "ddde9c7dc6802d16c09228322b2a6a4bcf5035b991d428cc9b11941e3b498449",
+      "size": 2361,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-slint-preview/README.md"
     },
@@ -8418,8 +8418,8 @@
       "target": "/opt/floworkos/engine/flowork-slint-preview/Cargo.toml"
     },
     "core/engine/flowork-slint-preview/flowork-slint-preview": {
-      "sha256": "3ca77f1a1ff7c9328bcb34a11af1cdf94b633511211a4c9d7f386e13c4c50bd1",
-      "size": 39996032,
+      "sha256": "136067982d4feb5b447bc1d616acc8320925344ba290904863c09f9548c8914e",
+      "size": 40180952,
       "mode": "775",
       "target": "/opt/floworkos/engine/flowork-slint-preview/flowork-slint-preview"
     },
@@ -8430,8 +8430,8 @@
       "target": "/opt/floworkos/engine/flowork-slint-preview/build.rs"
     },
     "core/engine/flowork-slint-preview/src/system_status.rs": {
-      "sha256": "5f7174cd36891dc0be7cc5a7c9ce41e24db37d882a923881b7184e85282127cf",
-      "size": 4014,
+      "sha256": "7c3ecfdb3f87baefd262db8cd407513dde6aab6c3806c285ec42c59ead9ac366",
+      "size": 9016,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-slint-preview/src/system_status.rs"
     },
@@ -8442,8 +8442,8 @@
       "target": "/opt/floworkos/engine/flowork-slint-preview/src/window_tracker.rs"
     },
     "core/engine/flowork-slint-preview/src/launcher.rs": {
-      "sha256": "81d6244d2061d572f0e195e89add2c1c62a659be2fcfeea22b76c2229e5a343e",
-      "size": 12682,
+      "sha256": "f89c82bf79f6288e963768018e01534095fb27daf3bfd3168305d02cabdbf02f",
+      "size": 22164,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-slint-preview/src/launcher.rs"
     },
@@ -8460,8 +8460,8 @@
       "target": "/opt/floworkos/engine/flowork-slint-preview/src/context_menu.rs"
     },
     "core/engine/flowork-slint-preview/src/main.rs": {
-      "sha256": "224e4032ab22b153fa50e35ee6b64295492c1f4c7721a029c2bc41bd4a6bbca4",
-      "size": 67981,
+      "sha256": "8e257acb4c4f58adad99928a1b67c3b12b832a943e1d4e424de5e166cffed34a",
+      "size": 70774,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-slint-preview/src/main.rs"
     },
@@ -8478,14 +8478,14 @@
       "target": "/opt/floworkos/engine/flowork-slint-preview/ui/file_browser.slint"
     },
     "core/engine/flowork-slint-preview/ui/app.slint": {
-      "sha256": "017293282f3fc73c7b5eebcf5cf7526147583d3ef1274e12605f6d4966d64e9e",
-      "size": 32480,
+      "sha256": "470b9871f6ff963785c2ca125b350b19429c690d7d93289901dc21fe2bf6743b",
+      "size": 34112,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-slint-preview/ui/app.slint"
     },
     "core/engine/flowork-slint-preview/ui/top_panel.slint": {
-      "sha256": "d8a96f56e8932eb76b40f452a73fd4cbcca825852670276e1fbbf9c813687301",
-      "size": 12781,
+      "sha256": "110b9411bec555540040465c7c966e90dbe85cb7fe934b52a5a38fa37851581d",
+      "size": 12954,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-slint-preview/ui/top_panel.slint"
     },

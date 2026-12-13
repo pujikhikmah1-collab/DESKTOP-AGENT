@@ -22,6 +22,10 @@ didukung untuk ekstraksi.
 Kolom pencarian launcher selalu tampil di desktop dan bisa difokuskan dengan
 `Ctrl+K`; tombol `Esc` membersihkan pencarian tanpa menyembunyikan kolomnya.
 Tombol START membuka menu daya Restart/Shut Down dengan konfirmasi.
+Panel atas menampilkan jendela aplikasi yang sedang terbuka dengan judul
+maksimal 10 karakter. Klik nama untuk memfokuskan, klik tombol tutup atau klik
+tengah untuk menutup aplikasi. Niri menjaga aplikasi eksternal tetap floating
+dan menyisakan ruang atas agar panel desktop selalu terlihat.
 
 Desktop Agent menyimpan riwayat secara lokal dan menyediakan inspeksi workspace
 read-only; koneksi ke LLM eksternal belum tersedia. File yang dilampirkan hanya

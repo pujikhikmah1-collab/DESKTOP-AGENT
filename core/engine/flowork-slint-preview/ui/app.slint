@@ -1,5 +1,5 @@
 import { FloworkTheme } from "theme.slint";
-import { TopPanel, SystemStatusData } from "top_panel.slint";
+import { TopPanel, SystemStatusData, RunningAppEntry } from "top_panel.slint";
 import { DesktopLauncher, AppEntry } from "launcher.slint";
 import {
     FloworkFileBrowser, FileEntry, PlaceItem, StorageItem,
@@ -13,7 +13,7 @@ import {
 } from "agent_chat.slint";
 
 export {
-    AppEntry, FileEntry, SystemStatusData,
+    AppEntry, FileEntry, SystemStatusData, RunningAppEntry,
     PlaceItem, StorageItem, FavoriteItem, TagItem,
     BreadcrumbItem, PreviewData, ContextMenuEntry,
     AgentSessionItem, AgentMessageItem,
@@ -49,6 +49,7 @@ export component MainWindow inherits Window {
     in property <[AppEntry]> filtered-apps: [];
     in property <string> launcher-status-message: "";
     in property <bool> launcher-status-is-error: false;
+    in property <[RunningAppEntry]> running-apps: [];
 
     // Top-panel system status
     in property <SystemStatusData> system-status: {
@@ -133,6 +134,8 @@ export component MainWindow inherits Window {
     callback launch-app(int);
     callback power-action-requested(string);
     callback power-action-confirmed(string);
+    callback focus-running-app(string);
+    callback close-running-app(string);
 
     // File Manager callbacks
     callback file-navigate-path(string);
@@ -346,6 +349,10 @@ export component MainWindow inherits Window {
             file-browser-open: root.file-browser-open;
             status-popover-open: root.status-popover-open;
             status: root.system-status;
+            running-apps: root.running-apps;
+
+            focus-app(window-id) => { root.focus-running-app(window-id); }
+            close-app(window-id) => { root.close-running-app(window-id); }
 
             toggle-power-menu => {
                 root.status-popover-open = false;

@@ -3,6 +3,7 @@ mod context_menu;
 mod file_browser;
 mod launcher;
 mod system_status;
+mod window_tracker;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -35,6 +36,9 @@ use crate::launcher::{
     filter_apps, launch_application, load_application_catalog, AppItem, LaunchOutcome,
 };
 use crate::system_status::read_system_status;
+use crate::window_tracker::{
+    close_running_window, display_title, focus_running_window, list_running_windows, RunningWindow,
+};
 
 slint::include_modules!();
 
@@ -107,6 +111,25 @@ fn request_power_action(action: &str) -> Result<(), String> {
         Err(format!("systemctl {} failed.", verb))
     } else {
         Err(format!("systemctl {} failed: {}", verb, detail))
+    }
+}
+
+fn to_slint_running_apps(windows: &[RunningWindow]) -> ModelRc<RunningAppEntry> {
+    let entries = windows
+        .iter()
+        .map(|window| RunningAppEntry {
+            window_id: SharedString::from(window.id.as_str()),
+            title: SharedString::from(display_title(&window.title)),
+            focused: window.focused,
+        })
+        .collect::<Vec<_>>();
+    ModelRc::new(VecModel::from(entries))
+}
+
+fn sync_running_apps(ui: &MainWindow) {
+    match list_running_windows() {
+        Ok(windows) => ui.set_running_apps(to_slint_running_apps(&windows)),
+        Err(error) => eprintln!("[Flowork window tracker] {}", error),
     }
 }
 
@@ -920,6 +943,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }));
 
     sync_system_status(&ui);
+    sync_running_apps(&ui);
     sync_launcher_ui(&ui, &mut launcher_state.borrow_mut());
     reload_directory(&ui, &mut fm_state.borrow_mut(), initial_dir);
     sync_agent_ui(&ui, &agent_state.borrow(), &fm_state.borrow());
@@ -953,6 +977,31 @@ fn main() -> Result<(), slint::PlatformError> {
         status_timer.start(TimerMode::Repeated, Duration::from_secs(1), move || {
             if let Some(ui) = ui_weak.upgrade() {
                 sync_system_status(&ui);
+                sync_running_apps(&ui);
+            }
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_focus_running_app(move |window_id| {
+            if let Err(error) = focus_running_window(window_id.as_str()) {
+                if let Some(ui) = ui_weak.upgrade() {
+                    ui.set_launcher_status_is_error(true);
+                    ui.set_launcher_status_message(SharedString::from(error));
+                }
+            }
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_close_running_app(move |window_id| {
+            if let Err(error) = close_running_window(window_id.as_str()) {
+                if let Some(ui) = ui_weak.upgrade() {
+                    ui.set_launcher_status_is_error(true);
+                    ui.set_launcher_status_message(SharedString::from(error));
+                }
             }
         });
     }

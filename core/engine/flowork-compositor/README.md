@@ -12,14 +12,33 @@ buffer age. On NVIDIA nested Wayland, `eglQuerySurface(EGL_BUFFER_AGE_EXT)`
 intermittently returned `EGL_BAD_SURFACE`; using age `0` avoids that query and
 keeps rendering correct at the cost of repainting the full output each frame.
 
+## Optional DRM preflight
+
+The compositor still defaults to the Winit nested backend. An opt-in,
+non-modesetting preflight binary can verify that the active dedicated virtual
+terminal has a libseat session and can open the seat's DRM card device nodes:
+
+```sh
+cargo run --manifest-path core/engine/flowork-compositor/Cargo.toml \
+  --features drm-probe --bin flowork-drm-probe
+```
+
+Run this directly from the active `tty3`, not from a terminal emulator or
+`tty1`. The probe refuses non-TTY, inactive-VT, and other-TTY execution. It
+opens and closes DRM device nodes through libseat, but does not scan
+connectors, initialize a renderer, or change display modes. It is only a
+preflight; it does not enable the compositor's DRM backend.
+
 Validated `xdg_toplevel.move` requests move a window while the initiating
 pointer button is held. New toplevels are given an initial size based on the
 output and placed separately so multiple clients can remain visible. A
 not-yet-committed toplevel reserves its suggested initial size, preventing
 overlap when clients are created concurrently.
 `xdg_toplevel.resize` requests use a validated pointer grab and resize the
-window interactively. The current resize path clamps to a 64-pixel minimum;
-client-declared minimum and maximum size hints are not yet applied.
+window interactively. Initial configure and resize limits honor the client's
+committed minimum and maximum size hints per axis. The compositor keeps a
+64-pixel minimum on axes without a client minimum; when a client's maximum is
+below that effective minimum, the minimum takes precedence.
 
 Initial `xdg_popup` support tracks nested popups, constrains their placement
 to the output, handles reposition requests, and uses Smithay's popup grabs.
@@ -94,10 +113,12 @@ keyboard focus switching.
 
 The native demo's bottom-right grip requests an interactive resize. Drag it
 while holding the pointer button and confirm the demo redraws at the configured
-size. The compositor currently clamps to a 64-pixel minimum but does not yet
-honor client-declared min/max size hints. Closing a client unmaps its toplevel;
-also verify that keyboard focus returns to the remaining client after closing
-the focused one.
+size. The demo requests a minimum size of `320x240` by default. Launch it with
+`--test-size-hints` to request min `1100x240` and max `1200x650`, exercising
+both limits. With the default nested output, the initial `1012x757` suggestion
+is constrained to `1100x650`. Drag the grip further to exercise interactive
+limits. Closing a client unmaps its toplevel; also verify that keyboard focus
+returns to the remaining client after closing the focused one.
 
 ## Native popup demo
 

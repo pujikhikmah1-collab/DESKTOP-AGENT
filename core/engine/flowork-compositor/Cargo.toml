@@ -4,8 +4,16 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+drm-probe = ["smithay/backend_session_libseat", "smithay/backend_udev"]
+
 [dependencies]
 smithay = { version = "=0.7.0", default-features = false, features = ["backend_winit", "desktop", "wayland_frontend", "use_system_lib"] }
 serde_json = "1"
 tracing = "0.1"
 tracing-subscriber = "0.3"
+
+[[bin]]
+name = "flowork-drm-probe"
+path = "src/bin/drm_probe.rs"
+required-features = ["drm-probe"]

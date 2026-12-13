@@ -925,8 +925,16 @@ static void destroy_app(struct app *app)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    bool test_size_hints = false;
+    if (argc == 2 && strcmp(argv[1], "--test-size-hints") == 0) {
+        test_size_hints = true;
+    } else if (argc != 1) {
+        fprintf(stderr, "Usage: %s [--test-size-hints]\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+
     struct app app = {
         .running = true,
         .main_width = WINDOW_WIDTH,
@@ -954,7 +962,13 @@ int main(void)
     xdg_toplevel_add_listener(app.toplevel, &toplevel_listener, &app);
     xdg_toplevel_set_title(app.toplevel, "Smithay xdg_popup demo");
     xdg_toplevel_set_app_id(app.toplevel, "flowork-xdg-popup-demo");
-    xdg_toplevel_set_min_size(app.toplevel, 320, 240);
+    if (test_size_hints) {
+        xdg_toplevel_set_min_size(app.toplevel, 1100, 240);
+        xdg_toplevel_set_max_size(app.toplevel, 1200, 650);
+        fprintf(stderr, "Requested resize hints: min 1100x240, max 1200x650\n");
+    } else {
+        xdg_toplevel_set_min_size(app.toplevel, 320, 240);
+    }
     wl_surface_commit(app.main_surface);
 
     int status = EXIT_SUCCESS;

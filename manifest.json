@@ -1,15 +1,15 @@
 {
   "format_version": "1.1",
-  "generated_at": "2026-12-13T18:54:59Z",
+  "generated_at": "2026-12-13T21:11:57Z",
   "version": "1.0.1",
-  "manifest_id": "b984fe6a49da86d54bc29d225f0ce9af32384e27ef012df4a998f6dcd5756d31",
+  "manifest_id": "96dd33227a93074de52140ac7e49f538f9da361863bd93a7844b364685e90ab6",
   "commit": "",
   "branch": "main",
   "repository": "https://github.com/pujikhikmah1-collab/DESKTOP-AGENT.git",
   "raw_base_url": "https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/main",
-  "total_files": 4249,
+  "total_files": 4250,
   "total_symlinks": 279,
-  "total_bytes": 1027771144,
+  "total_bytes": 1027784072,
   "files": {
     "core/.gitignore": {
       "sha256": "b639b3ceac47da8b9a5467d315d59dbf8119ff2e31bf6902d2357b3993680abb",
@@ -8100,32 +8100,38 @@
       "target": "/opt/floworkos/engine/shutdown_timer/src/main.rs"
     },
     "core/engine/flowork-compositor/README.md": {
-      "sha256": "b2e6693d86bc4d9f467e8bd2f2ef6568935c8e7d7e4ecda25ff99fd1f3a914e6",
-      "size": 6993,
+      "sha256": "4570d933c6b016b0cb6868066bcf4cffaca97a9aaaa6e3580783e1b5b555b4d9",
+      "size": 8073,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-compositor/README.md"
     },
     "core/engine/flowork-compositor/Cargo.lock": {
-      "sha256": "9005f8b5b0e86d2139d92e3b1d59dd1e7c67ed4a6054d9f69b21e964fdf0b30d",
-      "size": 55734,
+      "sha256": "10d13d5e71756fec9cbf5b8251db7efb84e3f70b12e33dd41298f6f280578e91",
+      "size": 59836,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-compositor/Cargo.lock"
     },
     "core/engine/flowork-compositor/Cargo.toml": {
-      "sha256": "16fc84bec8d93dc3d8cf250cd1f2262b1e0560981d191c14aaebe757cfd1178c",
-      "size": 303,
+      "sha256": "8b817144a718ecaf02bbe23bebd90224c57fa3c0f594d208e656f392daa69def",
+      "size": 487,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-compositor/Cargo.toml"
     },
     "core/engine/flowork-compositor/src/main.rs": {
-      "sha256": "dfce4a1c04150c4a2449f3d51dbce458205fad237cab01e161c9fc3772b9d940",
-      "size": 51716,
+      "sha256": "7d927b7d581654f067278177322dec559c8b0373598ea45c02ef3943620a5fd2",
+      "size": 55491,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-compositor/src/main.rs"
     },
+    "core/engine/flowork-compositor/src/bin/drm_probe.rs": {
+      "sha256": "72b91f72bad1ae8374f02f42548bd6ed06cc8d60789128f700da6236712015b7",
+      "size": 3254,
+      "mode": "664",
+      "target": "/opt/floworkos/engine/flowork-compositor/src/bin/drm_probe.rs"
+    },
     "core/engine/flowork-compositor/examples/xdg-popup-demo.c": {
-      "sha256": "29998ead4bbde87555603c73f483e97abf372b0c6f66729198a736b05f9835f3",
-      "size": 31259,
+      "sha256": "4f35ba7ee293df1c27f867efcfa04097bc1fb10461475be3e27bddefd86652db",
+      "size": 31792,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-compositor/examples/xdg-popup-demo.c"
     },
@@ -13572,7 +13578,7 @@
       "target": "/opt/floworkos/connector/bin/flowork-connector"
     },
     "core/connector/config/models.json": {
-      "sha256": "b9b736590a99c5a2cfb302a441a9b0292c06e041e700021ed95d37c360c57b48",
+      "sha256": "2c8efb5c59f305d05745cb739886471bbb235809afd6dd392ad3374539d7fcb7",
       "size": 11452,
       "mode": "664",
       "target": "/opt/floworkos/connector/config/models.json"

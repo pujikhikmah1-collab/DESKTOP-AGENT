@@ -59,8 +59,8 @@ use smithay::{
         output::{OutputHandler, OutputManagerState},
         seat::WaylandFocus,
         shell::xdg::{
-            PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
-            XdgToplevelSurfaceData,
+            PopupSurface, PositionerState, SurfaceCachedState, ToplevelSurface, XdgShellHandler,
+            XdgShellState, XdgToplevelSurfaceData,
         },
         shm::{ShmHandler, ShmState},
     },
@@ -116,6 +116,8 @@ struct WindowResize {
     toplevel: ToplevelSurface,
     edges: xdg_toplevel::ResizeEdge,
     initial_size: Size<i32, Logical>,
+    min_size: Size<i32, Logical>,
+    max_size: Size<i32, Logical>,
 }
 
 fn window_placement_geometry(
@@ -142,9 +144,9 @@ fn resized_window_geometry(
     initial_size: Size<i32, Logical>,
     delta: Point<i32, Logical>,
     edges: xdg_toplevel::ResizeEdge,
+    min_size: Size<i32, Logical>,
+    max_size: Size<i32, Logical>,
 ) -> (Point<i32, Logical>, Size<i32, Logical>) {
-    const MIN_WINDOW_SIZE: i32 = 64;
-
     let resize_left = matches!(
         edges,
         xdg_toplevel::ResizeEdge::TopLeft
@@ -176,16 +178,17 @@ fn resized_window_geometry(
         initial_size.w.saturating_add(delta.x)
     } else {
         initial_size.w
-    }
-    .max(MIN_WINDOW_SIZE);
+    };
     let height = if resize_top {
         initial_size.h.saturating_sub(delta.y)
     } else if resize_bottom {
         initial_size.h.saturating_add(delta.y)
     } else {
         initial_size.h
-    }
-    .max(MIN_WINDOW_SIZE);
+    };
+    let size = constrain_window_size((width, height), min_size, max_size);
+    let width = size.w;
+    let height = size.h;
 
     let location = (
         initial_location.x
@@ -205,6 +208,38 @@ fn resized_window_geometry(
     (location, (width, height).into())
 }
 
+fn clamp_resize_dimension(size: i32, client_min: i32, client_max: i32) -> i32 {
+    const MIN_WINDOW_SIZE: i32 = 64;
+
+    let min = client_min.max(MIN_WINDOW_SIZE);
+    let max = if client_max > 0 {
+        client_max.max(min)
+    } else {
+        i32::MAX
+    };
+    size.clamp(min, max)
+}
+
+fn constrain_window_size(
+    size: (i32, i32),
+    min_size: Size<i32, Logical>,
+    max_size: Size<i32, Logical>,
+) -> Size<i32, Logical> {
+    (
+        clamp_resize_dimension(size.0, min_size.w, max_size.w),
+        clamp_resize_dimension(size.1, min_size.h, max_size.h),
+    )
+        .into()
+}
+
+fn toplevel_size_hints(surface: &WlSurface) -> (Size<i32, Logical>, Size<i32, Logical>) {
+    compositor::with_states(surface, |states| {
+        let mut cached_state = states.cached_state.get::<SurfaceCachedState>();
+        let current = cached_state.current();
+        (current.min_size, current.max_size)
+    })
+}
+
 impl PointerGrab<FloworkState> for WindowInteractiveGrab {
     fn motion(
         &mut self,
@@ -220,6 +255,8 @@ impl PointerGrab<FloworkState> for WindowInteractiveGrab {
                 resize.initial_size,
                 delta,
                 resize.edges,
+                resize.min_size,
+                resize.max_size,
             );
             data.space.map_element(self.window.clone(), location, false);
             resize.toplevel.with_pending_state(|state| {
@@ -820,6 +857,18 @@ impl CompositorHandler for FloworkState {
             window.on_commit();
             if let Some(toplevel) = window.toplevel() {
                 if !toplevel.is_initial_configure_sent() {
+                    if !self.is_shell_window(&window) {
+                        let (min_size, max_size) = toplevel_size_hints(surface);
+                        toplevel.with_pending_state(|state| {
+                            if let Some(size) = state.size {
+                                state.size = Some(constrain_window_size(
+                                    (size.w, size.h),
+                                    min_size,
+                                    max_size,
+                                ));
+                            }
+                        });
+                    }
                     toplevel.send_configure();
                 }
             }
@@ -1023,6 +1072,7 @@ impl XdgShellHandler for FloworkState {
             warn!("Ignoring toplevel resize request for a window without a committed size.");
             return;
         }
+        let (min_size, max_size) = toplevel_size_hints(surface.wl_surface());
 
         info!(
             "Starting xdg_toplevel resize from {}x{} at {edges:?}",
@@ -1039,6 +1089,8 @@ impl XdgShellHandler for FloworkState {
                     toplevel: surface,
                     edges,
                     initial_size,
+                    min_size,
+                    max_size,
                 }),
             },
             serial,
@@ -1417,6 +1469,8 @@ mod tests {
             initial_size,
             (50, 25).into(),
             xdg_toplevel::ResizeEdge::TopLeft,
+            (0, 0).into(),
+            (0, 0).into(),
         );
 
         assert_eq!(location, (150, 145).into());
@@ -1434,10 +1488,68 @@ mod tests {
             initial_size,
             (500, 0).into(),
             xdg_toplevel::ResizeEdge::Left,
+            (0, 0).into(),
+            (0, 0).into(),
         );
 
         assert_eq!(size.w, 64);
         assert_eq!(location.x + size.w, initial_location.x + initial_size.w);
+    }
+
+    #[test]
+    fn resizing_respects_client_min_and_max_hints_per_axis() {
+        let initial_location = (100, 120).into();
+        let initial_size = (150, 120).into();
+        let min_size = (180, 90).into();
+        let max_size = (220, 170).into();
+
+        let (min_location, min_clamped_size) = resized_window_geometry(
+            initial_location,
+            initial_size,
+            (100, 100).into(),
+            xdg_toplevel::ResizeEdge::TopLeft,
+            min_size,
+            max_size,
+        );
+        assert_eq!(min_clamped_size, (180, 90).into());
+        assert_eq!(
+            min_location.x + min_clamped_size.w,
+            initial_location.x + initial_size.w
+        );
+        assert_eq!(
+            min_location.y + min_clamped_size.h,
+            initial_location.y + initial_size.h
+        );
+
+        let (max_location, max_clamped_size) = resized_window_geometry(
+            initial_location,
+            initial_size,
+            (-200, -200).into(),
+            xdg_toplevel::ResizeEdge::TopLeft,
+            min_size,
+            max_size,
+        );
+        assert_eq!(max_clamped_size, (220, 170).into());
+        assert_eq!(
+            max_location.x + max_clamped_size.w,
+            initial_location.x + initial_size.w
+        );
+        assert_eq!(
+            max_location.y + max_clamped_size.h,
+            initial_location.y + initial_size.h
+        );
+        assert_eq!(
+            constrain_window_size((1012, 757), min_size, max_size),
+            (220, 170).into()
+        );
+    }
+
+    #[test]
+    fn initial_window_size_respects_client_max_hints() {
+        assert_eq!(
+            constrain_window_size((1012, 757), (320, 240).into(), (1200, 650).into()),
+            (1012, 650).into()
+        );
     }
 
     #[test]

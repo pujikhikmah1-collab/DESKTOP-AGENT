@@ -1,15 +1,15 @@
 {
   "format_version": "1.1",
-  "generated_at": "2026-12-14T03:15:07Z",
+  "generated_at": "2026-12-14T03:37:35Z",
   "version": "1.0.1",
-  "manifest_id": "05129f9544c131bf60319a2b8de19a1e15e580ed3c81633ca4b6892ced69ece9",
+  "manifest_id": "d69ee8f04e73ce88896a9bec865d88ac27b6d749f7955424119487ebee02e493",
   "commit": "",
   "branch": "main",
   "repository": "https://github.com/pujikhikmah1-collab/DESKTOP-AGENT.git",
   "raw_base_url": "https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/main",
-  "total_files": 4262,
+  "total_files": 4263,
   "total_symlinks": 280,
-  "total_bytes": 1079219713,
+  "total_bytes": 1079210757,
   "files": {
     "core/.gitignore": {
       "sha256": "b639b3ceac47da8b9a5467d315d59dbf8119ff2e31bf6902d2357b3993680abb",
@@ -36,8 +36,8 @@
       "target": "/opt/floworkos/run_master_passive_triggers_qc.py"
     },
     "core/ARCHITECT.md": {
-      "sha256": "e81f0e98b933c74cfa81fe2a25011de77782d222ae93104f46e92e8ff8eb8880",
-      "size": 34898,
+      "sha256": "158e2123891177d11e86f6ae1855ba6580f4b9553b68e443d33a176984fce407",
+      "size": 35971,
       "mode": "644",
       "target": "/opt/floworkos/ARCHITECT.md"
     },
@@ -5316,8 +5316,8 @@
       "target": "/opt/floworkos/iso-builder/.gitignore"
     },
     "core/iso-builder/build-live-iso.sh": {
-      "sha256": "b316270b324309d905a52761acc910e45ed909a81322405971030a1ddbaea0ae",
-      "size": 98423,
+      "sha256": "118e170ecbd6e5aed3e42b050edd710d7cd75cd07e4b1eabc9ac2ec7ce5b7d9a",
+      "size": 98524,
       "mode": "755",
       "target": "/opt/floworkos/iso-builder/build-live-iso.sh"
     },
@@ -5748,8 +5748,8 @@
       "target": "/opt/floworkos/apps/flowork-authenticator.desktop"
     },
     "core/apps/downflow.desktop": {
-      "sha256": "5ea51696fa9201493975c6b1e1e3b1c4533c30f6745393a8d7295367dfacad43",
-      "size": 782,
+      "sha256": "a164fc4f0f2dc44ec8048cf7d1b17c931a434c5c1a4cfcd39ab663920a424c17",
+      "size": 737,
       "mode": "664",
       "target": "/opt/floworkos/apps/downflow.desktop"
     },
@@ -5802,9 +5802,9 @@
       "target": "/opt/floworkos/apps/flowork-computer.desktop"
     },
     "core/apps/mimeinfo.cache": {
-      "sha256": "e2b4eeb94f2d3ab39f00f79db25dd3424d134b8ca8a6d0b7d7257b97795e1bee",
-      "size": 13934,
-      "mode": "664",
+      "sha256": "6fe31c2bf654720f5858f2530b1cbb64687dd7a60df8eb3378696aa546244847",
+      "size": 825,
+      "mode": "644",
       "target": "/opt/floworkos/apps/mimeinfo.cache"
     },
     "core/apps/floworkos.desktop": {
@@ -8646,8 +8646,8 @@
       "target": "/opt/floworkos/engine/downflow/README.md"
     },
     "core/engine/downflow/downflow.desktop": {
-      "sha256": "5ea51696fa9201493975c6b1e1e3b1c4533c30f6745393a8d7295367dfacad43",
-      "size": 782,
+      "sha256": "a164fc4f0f2dc44ec8048cf7d1b17c931a434c5c1a4cfcd39ab663920a424c17",
+      "size": 737,
       "mode": "664",
       "target": "/opt/floworkos/engine/downflow/downflow.desktop"
     },
@@ -13644,7 +13644,7 @@
       "target": "/opt/floworkos/connector/bin/flowork-connector"
     },
     "core/connector/config/models.json": {
-      "sha256": "29d2c9a496e08efb8a181abec51981845d8e15e648ae1f8822c95f4045f65d4f",
+      "sha256": "c39a50929c1bd35485ab8c23542977f8a4e7a2780a5fa8ee65af2d1168f1bb27",
       "size": 11452,
       "mode": "664",
       "target": "/opt/floworkos/connector/config/models.json"
@@ -19638,8 +19638,8 @@
       "target": "/opt/floworkos/system/system_promp/SKILL.md"
     },
     "core/system/system_promp/promps/triggers.json": {
-      "sha256": "f9d590fd8631f069237be9f161c7a9a5ffdacc4c4ca46e30943363854d09f40c",
-      "size": 113221,
+      "sha256": "e3ffe04520153a194231e0438320de812e5b891d9c5fc969440c3298f872c602",
+      "size": 113886,
       "mode": "664",
       "target": "/opt/floworkos/system/system_promp/promps/triggers.json"
     },
@@ -19714,6 +19714,12 @@
       "size": 2032,
       "mode": "664",
       "target": "/opt/floworkos/system/system_promp/promps/triggers/quantum_forex_calendar_hud_invariants.md"
+    },
+    "core/system/system_promp/promps/triggers/xdg_mime_browser_and_protocol_invariants.md": {
+      "sha256": "a85eea2c492871bc90bd694eaf1ff41f6ab0b09ccaa649fd88e2f59a0868e397",
+      "size": 2265,
+      "mode": "644",
+      "target": "/opt/floworkos/system/system_promp/promps/triggers/xdg_mime_browser_and_protocol_invariants.md"
     },
     "core/system/system_promp/promps/triggers/video_render_pipeline_mastery.md": {
       "sha256": "af55f1e490ac23310de232217a1afdbc3f1c566e3d561515a757828c4d8d4bcd",
@@ -23244,8 +23250,8 @@
       "target": "/etc/skel/.config/user-dirs.dirs"
     },
     "skel/.config/mimeapps.list": {
-      "sha256": "7a6f277e6aa57748b5599319c8d85a5ed59e710b45ca27409b51ec314a4a382f",
-      "size": 2469,
+      "sha256": "04bb71cf97bdf1fe8221759a7836f3b13073cf5ad1a725d70b18e3c7bf5a0316",
+      "size": 2552,
       "mode": "664",
       "target": "/etc/skel/.config/mimeapps.list"
     },
@@ -24582,8 +24588,8 @@
       "target": "/etc/skel/.local/share/applications/cinnamon2d.desktop"
     },
     "skel/.local/share/applications/downflow.desktop": {
-      "sha256": "5ea51696fa9201493975c6b1e1e3b1c4533c30f6745393a8d7295367dfacad43",
-      "size": 782,
+      "sha256": "a164fc4f0f2dc44ec8048cf7d1b17c931a434c5c1a4cfcd39ab663920a424c17",
+      "size": 737,
       "mode": "664",
       "target": "/etc/skel/.local/share/applications/downflow.desktop"
     },
@@ -25212,8 +25218,8 @@
       "target": "/opt/floworkos/iso-builder/.gitignore"
     },
     "iso-builder/build-live-iso.sh": {
-      "sha256": "b316270b324309d905a52761acc910e45ed909a81322405971030a1ddbaea0ae",
-      "size": 98423,
+      "sha256": "118e170ecbd6e5aed3e42b050edd710d7cd75cd07e4b1eabc9ac2ec7ce5b7d9a",
+      "size": 98524,
       "mode": "755",
       "target": "/opt/floworkos/iso-builder/build-live-iso.sh"
     },

@@ -416,7 +416,7 @@
   "default_agent_model_id": "",
   "default_model": "gemini-3.8-flash-high",
   "deprecated_model_ids": {},
-  "last_synced_at": "2026-12-14T03:11:32.359297640+00:00",
+  "last_synced_at": "2026-12-14T03:36:32.938360381+00:00",
   "project_id": "aicode-consumers",
   "source": "cloudcode_live"
 }

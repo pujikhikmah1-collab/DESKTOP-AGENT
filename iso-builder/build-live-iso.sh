@@ -2022,6 +2022,7 @@ EOF_PSEUDO
     if [ -x "/usr/local/bin/google-chrome-stable" ]; then
         echo "usr/local/bin/google-chrome-stable f 755 0 0 cat /usr/local/bin/google-chrome-stable" >> "$PSEUDO_FILE"
         echo "usr/bin/google-chrome-stable s 777 0 0 /usr/local/bin/google-chrome-stable" >> "$PSEUDO_FILE"
+        echo "usr/bin/google-chrome s 777 0 0 /usr/local/bin/google-chrome-stable" >> "$PSEUDO_FILE"
     fi
     # Media download engine & JS challenge solver
     if [ -x "/usr/local/bin/yt-dlp" ]; then

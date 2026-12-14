@@ -326,3 +326,16 @@ Flowork OS enforces a transparent overlay standard ([glass_hud_spec.md](file:///
    All improvements must reside within paths bundled by `/opt/floworkos/iso-builder/build-live-iso.sh`. Never introduce orphan components excluded by `squashfs_excludes.txt` so every future Live ISO build natively includes the fixes.
 3. **Sacred Connector Stability (@lock @freez):**
    **HARAM MENYENTUH CONNECTOR.** `/opt/floworkos/connector/` and `/opt/floworkos/bin/flowork-connector` are 100% stable, operational, and sealed. Modifying, touching, or refactoring connector components is strictly prohibited.
+
+## 10. XDG MIME, Web Browser, and IDE Authentication Invariants
+*(floworkos.com Sovereign Architectural Standard)*
+
+1. **Certified Web Browser Ownership:**
+   - Only `google-chrome.desktop` holds ownership of `x-scheme-handler/http`, `x-scheme-handler/https`, `text/html`, and `default-web-browser`.
+   - Desktop entries point to `/usr/bin/google-chrome-stable` which resolves via symlink to `/usr/local/bin/google-chrome-stable` or `/opt/google/chrome/google-chrome`.
+2. **Download Manager Protocol Isolation:**
+   - Download accelerators (DownFlow / Mister Download Manager) are strictly isolated to `application/x-bittorrent;x-scheme-handler/magnet;`.
+   - DownFlow desktop definitions must never declare HTTP/HTTPS URL scheme handlers to avoid intercepting system-wide web redirection.
+3. **IDE Authentication Protocol Handlers:**
+   - Visual Studio Code (`code.desktop`) advertises `x-scheme-handler/vscode;x-scheme-handler/vscode-insiders;` in its `MimeType` parameter.
+   - External browser OAuth callbacks redirect directly back into VS Code via `vscode://` URIs.

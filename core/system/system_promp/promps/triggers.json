@@ -794,7 +794,7 @@
     {
       "id": "decoupled_runtime_cloud_hydration",
       "file": "triggers/decoupled_runtime_cloud_hydration.md",
-      "rule": "\ud83c\udf10 DECOUPLED RUNTIME CLOUD PACKAGING & HYDRATION ARCHITECTURE",
+      "rule": "🌐 DECOUPLED RUNTIME CLOUD PACKAGING & HYDRATION ARCHITECTURE",
       "condition": "hasKeywords([\"decoupled\", \"runtime\", \"cloud\", \"hydration\"])"
     },
     {
@@ -1048,6 +1048,12 @@
       "file": "triggers/system_daemon_and_toolchain_invariants.md",
       "rule": "Triggered when maintaining, auditing, or repairing systemd user daemons, rustup/cargo toolchain dispatchers, broken symlinks, or prompt subsystem matrix.",
       "condition": "matches_any([\"systemd\", \"flowork-edits\", \"crash-loop\", \"rustup\", \"cargo check\", \"rustc\", \"toolchain\", \"triggers.json\", \"symlink\"])"
+    },
+    {
+      "id": "xdg_mime_browser_and_protocol_invariants",
+      "file": "triggers/xdg_mime_browser_and_protocol_invariants.md",
+      "rule": "Triggered when handling XDG default applications, MIME type mappings, browser protocol routing (http, https), OAuth or IDE sign-in redirects (VS Code / GitHub auth), or download manager associations.",
+      "condition": "hasKeywords([\"xdg_mime\", \"browser_default\", \"scheme_handler\", \"vscode_signin\", \"downflow_mime\", \"oauth_redirect\"]) || promptContains([\"signin visual code\", \"sign in vscode\", \"bukan ke chrome\", \"malah ke download manager\", \"default browser\", \"xdg-open\", \"vscode login\"])"
     }
   ],
   "process_triggers": [

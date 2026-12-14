@@ -27,14 +27,6 @@ pub fn close_running_window(id: &str) -> Result<(), String> {
     compositor_ipc_request("close", Some(id)).map(|_| ())
 }
 
-pub fn logout_flowork_session() -> Result<(), String> {
-    compositor_ipc_request("logout", None).map(|_| ())
-}
-
-pub fn restart_flowork_session() -> Result<(), String> {
-    compositor_ipc_request("restart", None).map(|_| ())
-}
-
 pub fn display_title(title: &str) -> String {
     let mut chars = title.chars();
     let mut display = chars.by_ref().take(10).collect::<String>();

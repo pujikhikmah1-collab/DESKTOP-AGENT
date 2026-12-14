@@ -99,16 +99,6 @@ fn vscode_nested_args(args: &[String], profile_dir: &Path) -> Vec<String> {
 }
 
 fn nested_app_profile_dir(app_kind: &str) -> Result<PathBuf, String> {
-    if app_kind == "vscode" {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .ok_or_else(|| "HOME is not set for the persistent VS Code profile.".to_string())?;
-        let profile_dir = home.join(".config").join("flowork").join("vscode-profile");
-        fs::create_dir_all(&profile_dir)
-            .map_err(|error| format!("Could not create the persistent VS Code profile: {}", error))?;
-        return Ok(profile_dir);
-    }
-
     let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .ok_or_else(|| "XDG_RUNTIME_DIR is not set for the nested session.".to_string())?;

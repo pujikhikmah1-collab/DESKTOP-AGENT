@@ -1,15 +1,15 @@
 {
   "format_version": "1.1",
-  "generated_at": "2026-12-14T04:20:20Z",
+  "generated_at": "2026-12-14T04:26:51Z",
   "version": "1.0.1",
-  "manifest_id": "7b01052e314aacdc47d3d9f65aad181e77a7a962aeaa00e0c0e1861801ed62d9",
+  "manifest_id": "ebd9e2c2a48d17fed496362ab2263a603e41d54c4960a08c3e50d84d172289b3",
   "commit": "",
   "branch": "main",
   "repository": "https://github.com/pujikhikmah1-collab/DESKTOP-AGENT.git",
   "raw_base_url": "https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/main",
-  "total_files": 4263,
-  "total_symlinks": 280,
-  "total_bytes": 1079212560,
+  "total_files": 4261,
+  "total_symlinks": 282,
+  "total_bytes": 1079211000,
   "files": {
     "core/.gitignore": {
       "sha256": "b639b3ceac47da8b9a5467d315d59dbf8119ff2e31bf6902d2357b3993680abb",
@@ -4806,8 +4806,8 @@
       "target": "/opt/floworkos/bin/flowork-manifest-check"
     },
     "core/bin/mrflow-terminal": {
-      "sha256": "77086e72c7397a4b3233350f35b519da255c29677a53fcf4e06d5a8d6ac6b40c",
-      "size": 1772,
+      "sha256": "9dac9efa2251096338b1d9f5164afa3351728ae6b76a68b98be45dcce98f2619",
+      "size": 1112,
       "mode": "775",
       "target": "/opt/floworkos/bin/mrflow-terminal"
     },
@@ -13644,7 +13644,7 @@
       "target": "/opt/floworkos/connector/bin/flowork-connector"
     },
     "core/connector/config/models.json": {
-      "sha256": "7d7033090ffa602ff632cba144f8a17836f5cf4318d1f26aa5470ef4bf1f9591",
+      "sha256": "fd20d5c839bf4104a2b1b8d65251ee7d85760b2b8d59252d5f03a9d7e8a85649",
       "size": 11452,
       "mode": "664",
       "target": "/opt/floworkos/connector/config/models.json"
@@ -23292,8 +23292,8 @@
       "target": "/etc/skel/.config/xsettingsd/xsettingsd.conf"
     },
     "skel/.config/alacritty/alacritty.toml": {
-      "sha256": "3c6d7094d68b56a7cd4b0c726d7f60284e7954c549e361e1887f5ef2587ead22",
-      "size": 1351,
+      "sha256": "8528dc66d4f28d46c667e6b1ae3fe66b919715edbbcd5639e2004459acf8d7fa",
+      "size": 2258,
       "mode": "644",
       "target": "/etc/skel/.config/alacritty/alacritty.toml"
     },
@@ -25073,12 +25073,6 @@
       "mode": "755",
       "target": "/usr/local/bin/evince"
     },
-    "system/bin/mrflow-terminal": {
-      "sha256": "77086e72c7397a4b3233350f35b519da255c29677a53fcf4e06d5a8d6ac6b40c",
-      "size": 1772,
-      "mode": "775",
-      "target": "/usr/local/bin/mrflow-terminal"
-    },
     "system/bin/mrflow-tray-menu": {
       "sha256": "d730399b55f682e72e24fe013ad0bb79921a7c74fda67445b4bad73625dcb275",
       "size": 1239,
@@ -25138,12 +25132,6 @@
       "size": 305,
       "mode": "755",
       "target": "/usr/local/bin/wineboot"
-    },
-    "system/bin/mrflow-session.sh": {
-      "sha256": "601ee5f4ee8f9e4bf5d2684ebec0bd679cc554ddc5934a53125e67100c017138",
-      "size": 35,
-      "mode": "755",
-      "target": "/usr/local/bin/mrflow-session.sh"
     },
     "system/bin/regedit": {
       "sha256": "ad082e6891abe223fee23ab8e4b5145bce704ae735d7e8651a8b975dce12c5c5",
@@ -26479,6 +26467,10 @@
       "link_target": "/opt/floworkos/bin/flowork-manifest-check",
       "target": "/usr/local/bin/flowork-manifest-check"
     },
+    "system/bin/mrflow-terminal": {
+      "link_target": "/opt/floworkos/bin/mrflow-terminal",
+      "target": "/usr/local/bin/mrflow-terminal"
+    },
     "system/bin/flowork-screenshot": {
       "link_target": "/opt/floworkos/bin/flowork-screenshot",
       "target": "/usr/local/bin/flowork-screenshot"
@@ -26606,6 +26598,10 @@
     "system/bin/f-cleaner": {
       "link_target": "/opt/floworkos/bin/f-cleaner",
       "target": "/usr/local/bin/f-cleaner"
+    },
+    "system/bin/mrflow-session.sh": {
+      "link_target": "/opt/floworkos/bin/mrflow-session.sh",
+      "target": "/usr/local/bin/mrflow-session.sh"
     },
     "system/bin/flowork-desktop-guard": {
       "link_target": "/opt/floworkos/bin/flowork-desktop-guard",

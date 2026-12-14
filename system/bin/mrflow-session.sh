@@ -1,3 +1,1 @@
-#!/bin/bash
-clear
-exec mrflow "$@"
+/opt/floworkos/bin/mrflow-session.sh

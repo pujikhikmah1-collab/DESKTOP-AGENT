@@ -1,15 +1,15 @@
 {
   "format_version": "1.1",
-  "generated_at": "2026-12-14T05:13:30Z",
+  "generated_at": "2026-12-14T05:15:02Z",
   "version": "1.0.1",
-  "manifest_id": "530e75fe87164861f0781b8df26e265eb7e46c9d17c7e0522fbdb62ce3f12958",
+  "manifest_id": "bca348590521276c7718b266362851d3744b5f08d13ee9a1142486776c8a6d08",
   "commit": "",
   "branch": "main",
   "repository": "https://github.com/pujikhikmah1-collab/DESKTOP-AGENT.git",
   "raw_base_url": "https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/main",
   "total_files": 4261,
   "total_symlinks": 282,
-  "total_bytes": 1079197976,
+  "total_bytes": 1079195224,
   "files": {
     "core/.gitignore": {
       "sha256": "b639b3ceac47da8b9a5467d315d59dbf8119ff2e31bf6902d2357b3993680abb",
@@ -8484,8 +8484,8 @@
       "target": "/opt/floworkos/engine/flowork-slint-preview/Cargo.toml"
     },
     "core/engine/flowork-slint-preview/flowork-slint-preview": {
-      "sha256": "f92c5ebe8c7250a534c022c5a618926690f31fa0fc6198ce7614dedf8e57c6f4",
-      "size": 40170512,
+      "sha256": "eb48c54f2d1d98baa7b25a1631dcd44dd26ebc98f2cb474a78af57a167ec1df1",
+      "size": 40167760,
       "mode": "755",
       "target": "/opt/floworkos/engine/flowork-slint-preview/flowork-slint-preview"
     },

@@ -192,6 +192,13 @@ We express our highest gratitude, deep respect, and formal attribution to the **
 * **Kernel Source & Patches:** [Rust for Linux Tree](https://github.com/rust-for-linux/linux)
 * **Documentation & Standards:** [docs.kernel.org/rust](https://docs.kernel.org/rust/)
 
+## 🖥️ Pure Rust Desktop Compositor & Shell Stack
+
+Flowork OS completely eradicates legacy Cinnamon, GTK, and Niri dependencies in favor of a 100% sovereign, native Rust graphics stack:
+* **Compositor:** Native Wayland DRM/KMS compositor built on **Smithay** (`flowork-compositor`).
+* **Desktop Shell:** Declarative high-performance UI built on **Slint** (`flowork-slint-preview`).
+* **Session Lifecycle Supervisor:** Self-healing session loop (`flowork-session.sh`) maintaining persistent desktop availability across logouts and restarts with automated DRM recovery and zero black-screen freezing.
+
 ---
 
 ## 📜 Architectural Specification

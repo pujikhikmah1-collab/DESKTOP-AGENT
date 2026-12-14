@@ -42,8 +42,7 @@ use crate::system_status::{
     HostStatusSnapshot,
 };
 use crate::window_tracker::{
-    close_running_window, display_title, focus_running_window, list_running_windows,
-    logout_flowork_session, restart_flowork_session, RunningWindow,
+    close_running_window, display_title, focus_running_window, list_running_windows, RunningWindow,
 };
 
 slint::include_modules!();
@@ -92,25 +91,16 @@ fn parse_hex_color(hex: &str) -> Color {
     Color::from_rgb_u8(76, 217, 235)
 }
 
-fn parse_power_action(action: &str) -> Result<&'static str, &'static str> {
+fn systemctl_verb(action: &str) -> Result<&'static str, &'static str> {
     match action {
-        "logout" => Ok("logout"),
-        "restart" => Ok("restart"),
-        "shutdown" => Ok("shutdown"),
+        "restart" => Ok("reboot"),
+        "shutdown" => Ok("poweroff"),
         _ => Err("Unsupported power action."),
     }
 }
 
 fn request_power_action(action: &str) -> Result<(), String> {
-    match parse_power_action(action).map_err(str::to_string)? {
-        "logout" => logout_flowork_session(),
-        "restart" => restart_flowork_session(),
-        "shutdown" => request_systemctl("poweroff"),
-        _ => Err("Unsupported power action.".to_string()),
-    }
-}
-
-fn request_systemctl(verb: &str) -> Result<(), String> {
+    let verb = systemctl_verb(action).map_err(str::to_string)?;
     let output = Command::new("systemctl")
         .arg(verb)
         .stdin(Stdio::null())
@@ -1938,15 +1928,14 @@ fn main() -> Result<(), slint::PlatformError> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_power_action;
+    use super::systemctl_verb;
 
     #[test]
-    fn power_actions_are_explicit_and_logout_is_not_a_power_command() {
-        assert_eq!(parse_power_action("logout"), Ok("logout"));
-        assert_eq!(parse_power_action("restart"), Ok("restart"));
-        assert_eq!(parse_power_action("shutdown"), Ok("shutdown"));
+    fn power_actions_only_map_to_restart_and_shutdown_commands() {
+        assert_eq!(systemctl_verb("restart"), Ok("reboot"));
+        assert_eq!(systemctl_verb("shutdown"), Ok("poweroff"));
         assert_eq!(
-            parse_power_action("anything-else"),
+            systemctl_verb("anything-else"),
             Err("Unsupported power action.")
         );
     }

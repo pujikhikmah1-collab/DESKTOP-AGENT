@@ -339,3 +339,19 @@ Flowork OS enforces a transparent overlay standard ([glass_hud_spec.md](file:///
 3. **IDE Authentication Protocol Handlers:**
    - Visual Studio Code (`code.desktop`) advertises `x-scheme-handler/vscode;x-scheme-handler/vscode-insiders;` in its `MimeType` parameter.
    - External browser OAuth callbacks redirect directly back into VS Code via `vscode://` URIs.
+
+## 11. Sovereign Pure Rust Desktop Compositor & Session Supervisor
+*(floworkos.com Sovereign Architectural Standard - Smithay & Slint)*
+
+1. **Pure Rust Wayland Compositor (`flowork-compositor`):**
+   - Implemented exclusively in Rust using Smithay with direct hardware DRM/KMS backend (`--backend drm`).
+   - Zero dependency on legacy Cinnamon, GTK, or Niri.
+   - Handles multi-output modesetting, client surface trees, hardware-accelerated pointer cursors, and IPC control sockets.
+2. **Sovereign Declarative GUI Shell (`flowork-slint-preview`):**
+   - Native declarative user interface compiled directly to machine code via Slint framework and wgpu/software renderer.
+   - Manages top panel, window control, application launcher, power actions (restart, shutdown, logout), and desktop status telemetry.
+3. **Resilient Session Supervisor (`flowork-session.sh` & TTY1 Autostart):**
+   - Supervised session loop on `tty1` that automatically restarts the compositor and shell upon clean user logout (`status 0` or `flowork-session.restart` marker).
+   - Atomic cleanup of stale Wayland sockets (`wayland-[0-9]*`) and socket lock files before relaunch.
+   - Emergency console restoration trap (`restore_console`) ensuring `setterm -blank 0 -cursor on` so exiting to console never leaves physical displays in a pitch-black DRM scanout state.
+   - Clean shutdown support via `flowork-session.stop` marker for administrative maintenance.

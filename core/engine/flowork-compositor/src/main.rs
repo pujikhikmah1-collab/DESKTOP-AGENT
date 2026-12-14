@@ -80,6 +80,8 @@ use smithay::{
 };
 use tracing::{info, warn};
 
+const TOP_PANEL_HEIGHT: i32 = 50;
+
 #[cfg(feature = "drm")]
 use smithay::{
     backend::{
@@ -495,8 +497,30 @@ struct FloworkState {
     shell_executable: Option<std::ffi::OsString>,
     ipc_socket_path: Option<PathBuf>,
     shell_child: Option<Child>,
+    exit_requested: bool,
     window_ids: Vec<(u64, Window)>,
     next_window_id: u64,
+}
+
+enum NestedIpcRequest<'a> {
+    List,
+    Focus(&'a str),
+    Close(&'a str),
+    Logout,
+    Restart,
+    Invalid,
+}
+
+fn parse_nested_ipc_request(request: &str) -> NestedIpcRequest<'_> {
+    let mut fields = request.split('\t');
+    match (fields.next(), fields.next(), fields.next(), fields.next()) {
+        (Some("list"), None, None, None) => NestedIpcRequest::List,
+        (Some("focus"), Some(id), None, None) => NestedIpcRequest::Focus(id),
+        (Some("close"), Some(id), None, None) => NestedIpcRequest::Close(id),
+        (Some("logout"), None, None, None) => NestedIpcRequest::Logout,
+        (Some("restart"), None, None, None) => NestedIpcRequest::Restart,
+        _ => NestedIpcRequest::Invalid,
+    }
 }
 
 #[cfg(feature = "drm")]
@@ -568,16 +592,53 @@ struct WindowResize {
     max_size: Size<i32, Logical>,
 }
 
-fn window_placement_geometry(
+fn application_work_area(output_geometry: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+    let panel_height = TOP_PANEL_HEIGHT.min(output_geometry.size.h.saturating_sub(1).max(0));
+    Rectangle::new(
+        (
+            output_geometry.loc.x,
+            output_geometry.loc.y.saturating_add(panel_height),
+        )
+            .into(),
+        (
+            output_geometry.size.w.max(0),
+            output_geometry.size.h.saturating_sub(panel_height).max(1),
+        )
+            .into(),
+    )
+}
+
+fn centered_window_location(
+    work_area: Rectangle<i32, Logical>,
+    window_size: Size<i32, Logical>,
+) -> Point<i32, Logical> {
+    let horizontal_space = work_area.size.w.saturating_sub(window_size.w).max(0);
+    let vertical_space = work_area.size.h.saturating_sub(window_size.h).max(0);
+    (
+        work_area.loc.x.saturating_add(horizontal_space / 2),
+        work_area.loc.y.saturating_add(vertical_space / 2),
+    )
+        .into()
+}
+
+fn clamp_window_location(
+    work_area: Rectangle<i32, Logical>,
     location: Point<i32, Logical>,
-    geometry: Rectangle<i32, Logical>,
-    fallback_size: Size<i32, Logical>,
-) -> Rectangle<i32, Logical> {
-    if geometry.size.w > 0 && geometry.size.h > 0 {
-        Rectangle::new(location - geometry.loc, geometry.size)
-    } else {
-        Rectangle::new(location, fallback_size)
-    }
+    window_size: Size<i32, Logical>,
+) -> Point<i32, Logical> {
+    let max_x = work_area
+        .loc
+        .x
+        .saturating_add(work_area.size.w.saturating_sub(window_size.w).max(0));
+    let max_y = work_area
+        .loc
+        .y
+        .saturating_add(work_area.size.h.saturating_sub(window_size.h).max(0));
+    (
+        location.x.clamp(work_area.loc.x, max_x),
+        location.y.clamp(work_area.loc.y, max_y),
+    )
+        .into()
 }
 
 struct WindowInteractiveGrab {
@@ -874,22 +935,12 @@ impl PointerGrab<FloworkState> for WindowInteractiveGrab {
 
 impl FloworkState {
     fn initial_window_size(&self) -> Option<Size<i32, Logical>> {
-        const MARGIN: i32 = 48;
-        const MIN_WINDOW_WIDTH: i32 = 320;
-        const MIN_WINDOW_HEIGHT: i32 = 240;
-
         let output_geometry = self.space.output_geometry(&self.output)?;
         if output_geometry.size.w <= 0 || output_geometry.size.h <= 0 {
             return None;
         }
 
-        let width = (output_geometry.size.w.saturating_sub(MARGIN * 3) / 2).max(MIN_WINDOW_WIDTH);
-        let height = output_geometry
-            .size
-            .h
-            .saturating_sub(MARGIN * 2)
-            .max(MIN_WINDOW_HEIGHT);
-        Some((width, height).into())
+        Some(application_work_area(output_geometry).size)
     }
 
     fn initial_shell_window_size(&self) -> Option<Size<i32, Logical>> {
@@ -906,6 +957,13 @@ impl FloworkState {
             .and_then(|surface| surface.client())
             .and_then(|client| client.get_credentials(&self.display_handle).ok())
             .is_some_and(|credentials| credentials.pid == expected_pid)
+    }
+
+    fn is_shell_surface(&self, surface: &WlSurface) -> bool {
+        self.space
+            .elements()
+            .find(|window| window.wl_surface().as_deref() == Some(surface))
+            .is_some_and(|window| self.is_shell_window(window))
     }
 
     fn spawn_nested_shell(&mut self, x11_display: Option<&str>) -> Result<(), Box<dyn Error>> {
@@ -941,6 +999,7 @@ impl FloworkState {
         let existing_location = existing_window
             .as_ref()
             .and_then(|window| self.space.element_location(window));
+        let is_new_window = existing_window.is_none();
         let window = existing_window.unwrap_or_else(|| Window::new_x11_window(surface.clone()));
         if !self
             .window_ids
@@ -952,9 +1011,31 @@ impl FloworkState {
             self.window_ids.push((id, window.clone()));
         }
 
-        let location = location
+        let work_area = self
+            .space
+            .output_geometry(&self.output)
+            .map(application_work_area);
+        if is_new_window && !surface.is_override_redirect() {
+            if let Some(work_area) = work_area {
+                let geometry = Rectangle::new((0, 0).into(), work_area.size);
+                if let Err(error) = surface.configure(geometry) {
+                    warn!(
+                        "Could not maximize X11 window {} to the work area: {error}",
+                        surface.window_id()
+                    );
+                }
+            }
+        }
+        let requested_location = location
             .or(existing_location)
             .unwrap_or_else(|| self.new_window_location());
+        let location = match work_area {
+            Some(area) if surface.is_override_redirect() => {
+                clamp_window_location(area, requested_location, surface.geometry().size)
+            }
+            Some(area) => area.loc,
+            None => requested_location,
+        };
         self.space.map_element(window.clone(), location, true);
         info!(
             "Mapped X11 window {} ({}) at {},{}",
@@ -1110,83 +1191,55 @@ impl FloworkState {
     }
 
     fn handle_nested_ipc_request(&mut self, request: &str) -> Value {
-        let mut fields = request.split('\t');
-        let Some(action) = fields.next() else {
-            return json!({"ok": false, "error": "Empty nested IPC request."});
-        };
-
-        match (action, fields.next(), fields.next()) {
-            ("list", None, None) => json!({
+        match parse_nested_ipc_request(request) {
+            NestedIpcRequest::List => json!({
                 "ok": true,
                 "windows": self.nested_windows(),
             }),
-            ("focus" | "close", Some(id), None) => {
-                match self.handle_nested_window_action(action, id) {
-                    Ok(()) => json!({"ok": true}),
-                    Err(error) => json!({"ok": false, "error": error}),
+            NestedIpcRequest::Focus(id) => match self.handle_nested_window_action("focus", id) {
+                Ok(()) => json!({"ok": true}),
+                Err(error) => json!({"ok": false, "error": error}),
+            },
+            NestedIpcRequest::Close(id) => match self.handle_nested_window_action("close", id) {
+                Ok(()) => json!({"ok": true}),
+                Err(error) => json!({"ok": false, "error": error}),
+            },
+            NestedIpcRequest::Logout => {
+                self.exit_requested = true;
+                json!({"ok": true})
+            }
+            NestedIpcRequest::Restart => {
+                if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
+                    let marker = PathBuf::from(runtime_dir).join("flowork-session.restart");
+                    match fs::write(&marker, b"restart\n") {
+                        Ok(()) => {
+                            self.exit_requested = true;
+                            json!({"ok": true})
+                        }
+                        Err(error) => json!({
+                            "ok": false,
+                            "error": format!("Could not record compositor restart: {error}")
+                        }),
+                    }
+                } else {
+                    json!({
+                        "ok": false,
+                        "error": "XDG_RUNTIME_DIR is required for compositor restart."
+                    })
                 }
             }
-            _ => json!({"ok": false, "error": "Invalid nested IPC request."}),
+            NestedIpcRequest::Invalid => {
+                json!({"ok": false, "error": "Invalid nested IPC request."})
+            }
         }
     }
 
     fn new_window_location(&self) -> Point<i32, Logical> {
-        const MARGIN: i32 = 48;
-        const MIN_WINDOW_WIDTH: i32 = 320;
-        const MIN_WINDOW_HEIGHT: i32 = 240;
-
-        let Some(output_geometry) = self.space.output_geometry(&self.output) else {
-            return (MARGIN, MARGIN).into();
-        };
-        let output_right = output_geometry.loc.x + output_geometry.size.w;
-        let output_bottom = output_geometry.loc.y + output_geometry.size.h;
-        let fallback_size = self
-            .initial_window_size()
-            .unwrap_or((MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT).into());
-        let windows = self
-            .space
-            .elements()
-            .filter(|window| !self.is_shell_window(window))
-            .filter_map(|window| {
-                let location = self.space.element_location(window)?;
-                let geometry = window.geometry();
-                Some(window_placement_geometry(location, geometry, fallback_size))
-            })
-            .collect::<Vec<_>>();
-
-        let Some(rightmost) = windows
-            .iter()
-            .max_by_key(|geometry| geometry.loc.x + geometry.size.w)
-        else {
-            return (
-                output_geometry.loc.x + MARGIN,
-                output_geometry.loc.y + MARGIN,
-            )
-                .into();
-        };
-
-        let next_x = rightmost.loc.x + rightmost.size.w + MARGIN;
-        if next_x + MIN_WINDOW_WIDTH <= output_right {
-            return (next_x, rightmost.loc.y).into();
-        }
-
-        let next_y = windows
-            .iter()
-            .map(|geometry| geometry.loc.y + geometry.size.h)
-            .max()
-            .unwrap_or(output_geometry.loc.y)
-            + MARGIN;
-        if next_y + MIN_WINDOW_HEIGHT <= output_bottom {
-            return (output_geometry.loc.x + MARGIN, next_y).into();
-        }
-
-        warn!("No non-overlapping slot for a new toplevel; placing it with a visible offset.");
-        let offset = MARGIN * (windows.len() as i32 % 4 + 1);
-        (
-            output_geometry.loc.x + offset,
-            output_geometry.loc.y + offset,
-        )
-            .into()
+        self.space
+            .output_geometry(&self.output)
+            .map(application_work_area)
+            .map(|work_area| work_area.loc)
+            .unwrap_or((0, TOP_PANEL_HEIGHT).into())
     }
 
     fn remember_input_serial(&mut self, serial: Serial, focus: Option<WlSurface>) {
@@ -1244,11 +1297,9 @@ impl FloworkState {
             get_popup_toplevel_coords(&parent_popup)
         };
         let parent_geometry_location = window_location + parent_offset;
-        let output_geometry = self.space.output_geometry(&self.output)?;
-        let output_bounds = Rectangle::new(
-            output_geometry.loc - parent_geometry_location,
-            output_geometry.size,
-        );
+        let work_area = application_work_area(self.space.output_geometry(&self.output)?);
+        let output_bounds =
+            Rectangle::new(work_area.loc - parent_geometry_location, work_area.size);
 
         Some(positioner.get_unconstrained_geometry(output_bounds))
     }
@@ -1597,17 +1648,34 @@ impl CompositorHandler for FloworkState {
         let window_committed = window.is_some();
         if let Some(window) = window {
             window.on_commit();
+            if !self.is_shell_window(&window) {
+                if let Some(work_area) = self
+                    .space
+                    .output_geometry(&self.output)
+                    .map(application_work_area)
+                {
+                    let geometry = window.geometry();
+                    if geometry.size.w > 0 && geometry.size.h > 0 {
+                        let location = centered_window_location(work_area, geometry.size);
+                        if self.space.element_location(&window) != Some(location) {
+                            self.space.map_element(window.clone(), location, false);
+                        }
+                    }
+                }
+            }
             if let Some(toplevel) = window.toplevel() {
                 if !toplevel.is_initial_configure_sent() {
                     if !self.is_shell_window(&window) {
                         let (min_size, max_size) = toplevel_size_hints(surface);
                         toplevel.with_pending_state(|state| {
-                            if let Some(size) = state.size {
-                                state.size = Some(constrain_window_size(
-                                    (size.w, size.h),
-                                    min_size,
-                                    max_size,
-                                ));
+                            if !state.states.contains(xdg_toplevel::State::Maximized) {
+                                if let Some(size) = state.size {
+                                    state.size = Some(constrain_window_size(
+                                        (size.w, size.h),
+                                        min_size,
+                                        max_size,
+                                    ));
+                                }
                             }
                         });
                     }
@@ -1677,6 +1745,8 @@ impl XdgShellHandler for FloworkState {
                 state.size = Some(size);
                 if is_shell_window {
                     state.states.set(xdg_toplevel::State::Fullscreen);
+                } else {
+                    state.states.set(xdg_toplevel::State::Maximized);
                 }
             });
             info!("Requesting initial xdg_toplevel size {}x{}", size.w, size.h);
@@ -1790,6 +1860,10 @@ impl XdgShellHandler for FloworkState {
         serial: Serial,
         edges: xdg_toplevel::ResizeEdge,
     ) {
+        if !self.is_shell_surface(surface.wl_surface()) {
+            info!("Ignoring resize request; application windows fill the work area.");
+            return;
+        }
         if matches!(edges, xdg_toplevel::ResizeEdge::None) {
             warn!("Ignoring toplevel resize request without a resize edge.");
             return;
@@ -1862,6 +1936,10 @@ impl XdgShellHandler for FloworkState {
         _seat: smithay::reexports::wayland_server::protocol::wl_seat::WlSeat,
         serial: smithay::utils::Serial,
     ) {
+        if !self.is_shell_surface(surface.wl_surface()) {
+            info!("Ignoring move request; application windows stay centered in the work area.");
+            return;
+        }
         if !self.pointer.has_grab(serial) {
             warn!("Ignoring toplevel move request with an invalid pointer serial.");
             return;
@@ -2013,32 +2091,31 @@ impl XwmHandler for FloworkState {
         &mut self,
         _xwm: XwmId,
         window: X11Surface,
-        x: Option<i32>,
-        y: Option<i32>,
-        width: Option<u32>,
-        height: Option<u32>,
+        _x: Option<i32>,
+        _y: Option<i32>,
+        _width: Option<u32>,
+        _height: Option<u32>,
         _reorder: Option<Reorder>,
     ) {
         if window.is_override_redirect() {
             return;
         }
 
-        let mut geometry = window.geometry();
-        if let Some(x) = x {
-            geometry.loc.x = x;
-        }
-        if let Some(y) = y {
-            geometry.loc.y = y;
-        }
-        if let Some(width) = width {
-            geometry.size.w = width.min(i32::MAX as u32).max(1) as i32;
-        }
-        if let Some(height) = height {
-            geometry.size.h = height.min(i32::MAX as u32).max(1) as i32;
-        }
+        let Some(work_area) = self
+            .space
+            .output_geometry(&self.output)
+            .map(application_work_area)
+        else {
+            warn!(
+                "Could not maximize X11 window {} because the output has no work area.",
+                window.window_id()
+            );
+            return;
+        };
+        let geometry = Rectangle::new((0, 0).into(), work_area.size);
         if let Err(error) = window.configure(geometry) {
             warn!(
-                "Could not configure X11 window {}: {error}",
+                "Could not keep X11 window {} maximized to the work area: {error}",
                 window.window_id()
             );
         }
@@ -2259,6 +2336,7 @@ fn create_state(
         shell_executable,
         ipc_socket_path,
         shell_child: None,
+        exit_requested: false,
         window_ids: Vec::new(),
         next_window_id: 1,
     };
@@ -2357,7 +2435,7 @@ fn run_winit() -> Result<(), Box<dyn Error>> {
 
     let mut running = true;
     let start_time = Instant::now();
-    while running {
+    while running && !state.exit_requested {
         let status = window_events.dispatch_new_events(|event| match event {
             WinitEvent::CloseRequested => running = false,
             WinitEvent::Input(event) => state.handle_input(event),
@@ -2608,6 +2686,7 @@ fn run_drm(timeout: Option<Duration>, launch_mode: DrmLaunchMode) -> Result<(), 
     let started = Instant::now();
     let run_result = (|| -> Result<(), Box<dyn Error>> {
         while !shutdown.load(Ordering::Relaxed)
+            && !state.exit_requested
             && timeout.map_or(true, |limit| started.elapsed() < limit)
         {
             event_loop.dispatch(Some(Duration::from_millis(8)), &mut state)?;
@@ -2755,6 +2834,30 @@ fn main() -> Result<(), Box<dyn Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nested_ipc_accepts_logout_without_arguments() {
+        assert!(matches!(
+            parse_nested_ipc_request("logout"),
+            NestedIpcRequest::Logout
+        ));
+        assert!(matches!(
+            parse_nested_ipc_request("logout\t1"),
+            NestedIpcRequest::Invalid
+        ));
+        assert!(matches!(
+            parse_nested_ipc_request("restart"),
+            NestedIpcRequest::Restart
+        ));
+        assert!(matches!(
+            parse_nested_ipc_request("restart\t1"),
+            NestedIpcRequest::Invalid
+        ));
+        assert!(matches!(
+            parse_nested_ipc_request("focus\t7"),
+            NestedIpcRequest::Focus("7")
+        ));
+    }
 
     #[test]
     fn winit_remains_the_default_backend() {
@@ -2966,13 +3069,62 @@ mod tests {
     }
 
     #[test]
-    fn uncommitted_toplevels_reserve_their_initial_slot() {
-        let location = (48, 48).into();
-        let geometry = Rectangle::new((0, 0).into(), (0, 0).into());
+    fn application_work_area_fills_the_output_below_the_top_panel() {
+        let output = Rectangle::new((0, 0).into(), (1920, 1080).into());
 
         assert_eq!(
-            window_placement_geometry(location, geometry, (1012, 758).into()),
-            Rectangle::new(location, (1012, 758).into())
+            application_work_area(output),
+            Rectangle::new((0, TOP_PANEL_HEIGHT).into(), (1920, 1030).into())
+        );
+    }
+
+    #[test]
+    fn application_work_area_preserves_output_origin_and_nonzero_height() {
+        let offset_output = Rectangle::new((200, 30).into(), (1280, 720).into());
+        assert_eq!(
+            application_work_area(offset_output),
+            Rectangle::new((200, 80).into(), (1280, 670).into())
+        );
+
+        let short_output = Rectangle::new((0, 0).into(), (800, 20).into());
+        assert_eq!(
+            application_work_area(short_output),
+            Rectangle::new((0, 19).into(), (800, 1).into())
+        );
+    }
+
+    #[test]
+    fn undersized_windows_are_centered_inside_the_work_area() {
+        let work_area = Rectangle::new((80, 50).into(), (1280, 670).into());
+        assert_eq!(
+            centered_window_location(work_area, (800, 500).into()),
+            (320, 135).into()
+        );
+    }
+
+    #[test]
+    fn oversized_windows_are_pinned_to_the_work_area_origin() {
+        let work_area = Rectangle::new((80, 50).into(), (1280, 670).into());
+        assert_eq!(
+            centered_window_location(work_area, (1600, 900).into()),
+            work_area.loc
+        );
+    }
+
+    #[test]
+    fn popup_and_override_redirect_locations_stay_inside_the_work_area() {
+        let work_area = Rectangle::new((80, 50).into(), (1280, 670).into());
+        assert_eq!(
+            clamp_window_location(work_area, (-40, -20).into(), (200, 100).into()),
+            work_area.loc
+        );
+        assert_eq!(
+            clamp_window_location(work_area, (3000, 2000).into(), (200, 100).into()),
+            (1160, 620).into()
+        );
+        assert_eq!(
+            clamp_window_location(work_area, (3000, 2000).into(), (1400, 900).into()),
+            work_area.loc
         );
     }
 

@@ -1,15 +1,15 @@
 {
   "format_version": "1.1",
-  "generated_at": "2026-12-14T04:26:51Z",
+  "generated_at": "2026-12-14T05:13:30Z",
   "version": "1.0.1",
-  "manifest_id": "ebd9e2c2a48d17fed496362ab2263a603e41d54c4960a08c3e50d84d172289b3",
+  "manifest_id": "530e75fe87164861f0781b8df26e265eb7e46c9d17c7e0522fbdb62ce3f12958",
   "commit": "",
   "branch": "main",
   "repository": "https://github.com/pujikhikmah1-collab/DESKTOP-AGENT.git",
   "raw_base_url": "https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/main",
   "total_files": 4261,
   "total_symlinks": 282,
-  "total_bytes": 1079211000,
+  "total_bytes": 1079197976,
   "files": {
     "core/.gitignore": {
       "sha256": "b639b3ceac47da8b9a5467d315d59dbf8119ff2e31bf6902d2357b3993680abb",
@@ -8130,14 +8130,14 @@
       "target": "/opt/floworkos/engine/shutdown_timer/ui/main.slint"
     },
     "core/engine/flowork-compositor/flowork-session.sh": {
-      "sha256": "dd5c6d7262104515333019f99ed60e7e335c7ffd4e2ec412f1f93be0a98973d2",
-      "size": 472,
+      "sha256": "5e3d66fd44adeaeefc032569f18203215043cfe41beead631e97194a10524b29",
+      "size": 772,
       "mode": "755",
       "target": "/opt/floworkos/engine/flowork-compositor/flowork-session.sh"
     },
     "core/engine/flowork-compositor/README.md": {
-      "sha256": "b23a5b2abefbe5b5068b367d7521466129285e9a755538d65a41c5f07b9299e2",
-      "size": 11602,
+      "sha256": "3f0a0987ad614b94cc79c44af972c8c7f68037fe971037eff54abcd2fa5a5850",
+      "size": 12549,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-compositor/README.md"
     },
@@ -8154,8 +8154,8 @@
       "target": "/opt/floworkos/engine/flowork-compositor/Cargo.toml"
     },
     "core/engine/flowork-compositor/flowork-compositor": {
-      "sha256": "3b901c3cc526d9ccb34725607d44bf49ba644cd876ee48f534fe423c058c3811",
-      "size": 10996632,
+      "sha256": "6c3d4ced6a92e611ffabb23aa3c5204d3b66ef6ccff52d227b31d2355f7a8cdf",
+      "size": 10992600,
       "mode": "755",
       "target": "/opt/floworkos/engine/flowork-compositor/flowork-compositor"
     },
@@ -8180,12 +8180,12 @@
     "core/engine/flowork-compositor/flowork-tty1-autostart.sh": {
       "sha256": "d2066bc1a078b7e394d72658c0cd8e6f29d8e988339efaaf853e3028aa3150a2",
       "size": 241,
-      "mode": "664",
+      "mode": "755",
       "target": "/opt/floworkos/engine/flowork-compositor/flowork-tty1-autostart.sh"
     },
     "core/engine/flowork-compositor/src/main.rs": {
-      "sha256": "d1248786c8f2a9cf149b43752a70c41c9a14373271d9c9a0b801fc59df440462",
-      "size": 107456,
+      "sha256": "79f38da98d4546d0ef85aa6235175bb1da853b56c5e7d89ac5304dd8df9067e7",
+      "size": 113241,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-compositor/src/main.rs"
     },
@@ -8484,8 +8484,8 @@
       "target": "/opt/floworkos/engine/flowork-slint-preview/Cargo.toml"
     },
     "core/engine/flowork-slint-preview/flowork-slint-preview": {
-      "sha256": "754345a42a86a258478279f4227a8110b59b5ecc3e518eedb11f020ebc98900c",
-      "size": 40186536,
+      "sha256": "f92c5ebe8c7250a534c022c5a618926690f31fa0fc6198ce7614dedf8e57c6f4",
+      "size": 40170512,
       "mode": "755",
       "target": "/opt/floworkos/engine/flowork-slint-preview/flowork-slint-preview"
     },
@@ -13644,7 +13644,7 @@
       "target": "/opt/floworkos/connector/bin/flowork-connector"
     },
     "core/connector/config/models.json": {
-      "sha256": "fd20d5c839bf4104a2b1b8d65251ee7d85760b2b8d59252d5f03a9d7e8a85649",
+      "sha256": "c3ace6836ae63783ccff7220a066f9e3f8a9c2a949f17d30ffe450c579c97541",
       "size": 11452,
       "mode": "664",
       "target": "/opt/floworkos/connector/config/models.json"

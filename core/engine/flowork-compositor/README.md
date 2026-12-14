@@ -115,14 +115,11 @@ WAYLAND_DISPLAY=wayland-2 alacritty -e sh -lc 'printf "Smithay render test\n"; s
 
 Replace the example socket with the name printed at startup. Alacritty and the
 Flowork Slint preview have both rendered successfully as nested clients.
-Use the test procedures below to validate popup behavior, keyboard focus,
-window movement, multi-window placement, and resize. Do not move on to a
-separate DRM/TTY experiment until the nested roadmap criteria are complete.
-
-To validate window movement, use a client with a titlebar or header that
-requests `xdg_toplevel.move`. Drag that header, confirm the window follows the
-pointer, and release the initiating button. A normal click inside the client
-should still work; clients without a move control will not initiate a move.
+Use the test procedures below to validate popup behavior, keyboard focus, and
+multiple clients. Application toplevels remain maximized and centered in the
+work area; move and resize requests cannot place them over the top panel.
+Do not move on to a separate DRM/TTY experiment until the nested roadmap
+criteria are complete.
 
 ## Opt-in Slint shell
 
@@ -145,21 +142,41 @@ available backend. Chromium apps use the desktop Chrome profile; VS Code
 receives a session-specific profile and a new Wayland window. X11 clipboard
 transfers and host-session D-Bus services such as portals are not integrated
 yet. The shell toplevel is configured fullscreen at the output origin and is
-excluded from ordinary window placement, so other clients map above it instead
-of beside it. In nested mode the Slint app manages windows through the Flowork
-compositor IPC; confirmed power actions apply to the host. The compositor
+excluded from ordinary window placement. Ordinary Wayland and X11 applications
+are maximized to the output work area, beginning directly below the 50-pixel
+top panel; smaller Wayland surfaces are centered within that area, and move or
+resize requests cannot cover the panel. Wayland popups and X11 override-redirect
+surfaces are also constrained below the panel. X11 configure requests retain
+those work-area bounds. In nested mode, the Slint app manages windows through
+the Flowork compositor IPC; confirmed restart and shutdown actions apply to
+the host, while Log Out cleanly ends the Flowork compositor and Slint desktop
+session and returns to the tty1 login shell. The compositor
 creates a private Unix socket in `XDG_RUNTIME_DIR` (mode `0600`) and
 passes its path as
 `FLOWORK_NESTED_IPC_SOCKET`. The newline-delimited protocol accepts `list`,
-`focus<TAB><window-id>`, and `close<TAB><window-id>`; responses are JSON.
-The shell uses it to populate the running-app strip and focus or close nested
-applications. The shell itself is excluded from the list.
+`focus<TAB><window-id>`, `close<TAB><window-id>`, and `logout`; responses are
+JSON. The shell uses it to populate the running-app strip and focus or close
+nested applications, or to request a clean desktop logout. The shell itself
+is excluded from the list.
 
 The fullscreen shell was runtime-tested: searching for Alacritty and pressing
 Enter launched it on the nested socket, where it mapped above the shell.
 The IPC list, focus, and close actions were also runtime-tested against a
 nested Alacritty window. Closing the compositor window normally stops the
 shell child and removes both private sockets.
+
+### Session-preserving restart
+
+The power menu's Restart action sends `restart` over the compositor IPC instead
+of rebooting the machine or starting a fallback desktop. The compositor records
+a restart marker under `XDG_RUNTIME_DIR`, exits cleanly, and the tty1 session
+wrapper relaunches the new compositor and Slint shell.
+
+VS Code uses a persistent profile at
+`~/.config/flowork/vscode-profile` instead of a profile under `XDG_RUNTIME_DIR`.
+Chat history and workspace state are therefore restored after a compositor
+restart. Logout remains a separate explicit action and should be used only when
+the login session itself is intentionally ending.
 
 ## MrFlow CLI shortcut
 

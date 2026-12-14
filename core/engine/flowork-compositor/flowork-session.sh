@@ -15,4 +15,19 @@ if [ ! -x "$shell" ]; then
 fi
 
 export FLOWORK_SHELL_EXECUTABLE="$shell"
-exec "$compositor" --backend drm --session
+runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+restart_marker="$runtime_dir/flowork-session.restart"
+
+while true; do
+    rm -f "$restart_marker"
+    "$compositor" --backend drm --session
+    status=$?
+
+    if [ -f "$restart_marker" ]; then
+        rm -f "$restart_marker"
+        sleep 1
+        continue
+    fi
+
+    exit "$status"
+done

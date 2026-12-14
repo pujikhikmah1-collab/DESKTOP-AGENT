@@ -582,10 +582,7 @@ fn launch_dock_action(action: DockAction) {
     match action {
         DockAction::Screenshot => launch_dock_tool(
             "flowork-screenshot",
-            &[
-                OsString::from("--niri"),
-                OsString::from("--ignore-launch-click"),
-            ],
+            &[OsString::from("--ignore-launch-click")],
         ),
         DockAction::SplitVocals => launch_audio_transformer("split-stem"),
         DockAction::SpeedTo59Seconds => launch_audio_transformer("speed-59s"),
@@ -1108,7 +1105,7 @@ unsafe fn configure_wayland_layer_shell(window: *mut c_void) -> Result<(), Strin
 }
 
 fn main() {
-    println!("Flowork Niri desktop layer (Rust)");
+    println!("Flowork desktop layer (Rust)");
 
     unsafe {
         gtk_init(ptr::null_mut(), ptr::null_mut());
@@ -1294,11 +1291,11 @@ fn main() {
         let window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
         if native_wayland {
             if let Err(error) = configure_wayland_layer_shell(window) {
-                eprintln!("Unable to place desktop layer on Niri: {error}");
+                eprintln!("Unable to place desktop layer on Wayland: {error}");
                 return;
             }
         }
-        let title = CString::new("Flowork Niri Desktop").expect("window title is valid");
+        let title = CString::new("Flowork Desktop").expect("window title is valid");
         gtk_window_set_title(window, title.as_ptr());
         gtk_window_set_default_size(window, screen_w, screen_h);
         gtk_window_set_decorated(window, 0);

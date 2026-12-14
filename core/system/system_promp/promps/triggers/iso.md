@@ -4,7 +4,7 @@
 Applies when mastering, generating, or verifying bootable Flowork OS live ISO images, SquashFS rootfs, or hybrid UEFI/BIOS bootloaders.
 
 ## 2. Mandatory Behavioral Invariants
-- Host Profile Hygiene: Never copy host `.themes`, `dconf/user`, `flowork/theme.json`, GTK CSS, or GTK theme settings into the ISO. Keep Adwaita as the GTK fallback and use only the Niri renderer with canonical Tengah layers for desktop visuals.
+- Host Profile Hygiene: Never copy host `.themes`, `dconf/user`, `flowork/theme.json`, GTK CSS, or GTK theme settings into the ISO. Keep Adwaita as the GTK fallback and use the Flowork Smithay compositor with canonical Tengah layers for desktop visuals.
 - Dynamic Live User Injection: Ensure live user `flowork` (UID 1000, password `flowork`) exists in `san_passwd`, `san_shadow`, and `san_group` with memberships in `adm,sudo,audio,video,plugdev,netdev,input,render,kvm,users,systemd-journal` and passwordless sudo.
 - APK Launch Auto-install: Maintain ecosystem APKs in `/opt/floworkos/apk/`. Ensure `flowork-apk launch <pkg>` verifies installation via ADB and auto-installs missing packages from local storage.
 - Privacy Sanitization: Purge host accounts (`UID >= 1000` except `flowork`). Exclude private tokens (`*token*`), browser cookies, personal documents, and host IDE binaries (`/opt/floworkos/agent`).

@@ -419,11 +419,7 @@ impl WallpaperWidget {
             .spawn(move || {
                 let mut command = Command::new("python3");
                 command.arg(backend);
-                command.arg(if is_niri_session() {
-                    "--niri-apply"
-                } else {
-                    "--apply"
-                });
+                command.arg("--apply");
                 match command.arg(&wallpaper).status() {
                     Ok(status) if status.success() => {}
                     Ok(status) => eprintln!(
@@ -656,9 +652,6 @@ fn read_wallpaper_presets(directory: &Path) -> Result<Vec<PathBuf>, String> {
 fn read_current_wallpaper() -> Result<Option<PathBuf>, String> {
     let mut config_paths = Vec::new();
     if let Some(home) = env::var_os("HOME") {
-        if is_niri_session() {
-            config_paths.push(PathBuf::from(&home).join(".config/niri/wallpaper.conf"));
-        }
         config_paths.push(PathBuf::from(home).join(".config/flowork/wallpaper.conf"));
     }
     if let Some(config_home) = env::var_os("XDG_CONFIG_HOME") {
@@ -677,17 +670,6 @@ fn read_current_wallpaper() -> Result<Option<PathBuf>, String> {
         }
     }
     Ok(None)
-}
-
-fn is_niri_session() -> bool {
-    env::var_os("NIRI_SOCKET").is_some()
-        || env::var("XDG_CURRENT_DESKTOP")
-            .map(|desktop| {
-                desktop
-                    .split(':')
-                    .any(|entry| entry.eq_ignore_ascii_case("niri"))
-            })
-            .unwrap_or(false)
 }
 
 fn choose_wallpaper_file() -> Result<Option<PathBuf>, String> {

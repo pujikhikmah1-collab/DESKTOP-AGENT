@@ -173,7 +173,7 @@ def draw_rounded_rect(cr, x, y, w, h, r):
 class FrozenSnippingOverlay(Gtk.Window):
     """Full-screen interactive camera photography viewfinder overlay displaying frozen desktop."""
     def __init__(
-        self, frozen_pixbuf, output_path=None, niri_overlay=False,
+        self, frozen_pixbuf, output_path=None, layer_shell_overlay=False,
         ignore_launch_click=False,
     ):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
@@ -187,7 +187,7 @@ class FrozenSnippingOverlay(Gtk.Window):
         self.set_decorated(False)
         self.set_keep_above(True)
         self.set_app_paintable(True)
-        if niri_overlay:
+        if layer_shell_overlay:
             self.set_title("Flowork Screenshot")
             GtkLayerShell.init_for_window(self)
             GtkLayerShell.set_monitor(
@@ -763,9 +763,9 @@ class ScreenshotPreviewPopup(Gtk.Window):
         Gtk.main_quit()
 
 
-def capture_frozen_desktop(niri=False):
+def capture_frozen_desktop():
     """Capture the desktop into memory before displaying the overlay."""
-    if niri:
+    if os.environ.get("WAYLAND_DISPLAY"):
         try:
             with tempfile.TemporaryDirectory(
                 prefix="flowork-screenshot-", dir=RUNTIME_DIR
@@ -785,13 +785,13 @@ def capture_frozen_desktop(niri=False):
                 f"grim exited with status {error.returncode}"
             )
             print(
-                f"[Screenshot] Unable to capture Niri desktop: {detail}",
+                f"[Screenshot] Unable to capture Wayland desktop: {detail}",
                 file=sys.stderr,
             )
             return None
         except (OSError, GLib.Error) as error:
             print(
-                f"[Screenshot] Unable to capture Niri desktop: {error}",
+                f"[Screenshot] Unable to capture Wayland desktop: {error}",
                 file=sys.stderr,
             )
             return None
@@ -811,7 +811,6 @@ def main():
     parser.add_argument("-w", "--window", action="store_true", help="Capture active window")
     parser.add_argument("-m", "--fullscreen", "--full", action="store_true", help="Capture full screen")
     parser.add_argument("-f", "--file", type=str, help="Specify output filepath (silent non-blocking mode)")
-    parser.add_argument("--niri", action="store_true", help="Use the Niri desktop capture and overlay")
     parser.add_argument(
         "--ignore-launch-click",
         action="store_true",
@@ -838,7 +837,7 @@ def main():
         sys.exit(0)
 
     # 1. Freeze the desktop before displaying the overlay.
-    frozen_pb = capture_frozen_desktop(niri=args.niri)
+    frozen_pb = capture_frozen_desktop()
     if not frozen_pb:
         sys.exit(1)
 
@@ -897,7 +896,7 @@ def main():
     overlay = FrozenSnippingOverlay(
         frozen_pb,
         output_path=target_file,
-        niri_overlay=args.niri,
+        layer_shell_overlay=bool(os.environ.get("WAYLAND_DISPLAY")),
         ignore_launch_click=args.ignore_launch_click,
     )
     overlay.show_all()

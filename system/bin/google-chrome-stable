@@ -1,4 +1,11 @@
 #!/bin/bash
 # 👑 FLOWORK OS — GOOGLE CHROME SOVEREIGN LAUNCHER
 # Disables aggressive compositor occlusion buffer-discarding on NVIDIA RTX 4060
-exec /opt/google/chrome/google-chrome --disable-features=CalculateNativeWinOcclusion --force-renderer-accessibility "$@"
+args=()
+for arg in "$@"; do
+    if [[ "$arg" == --user-data-dir=/run/user/*/flowork-nested-chrome-* ]]; then
+        continue
+    fi
+    args+=("$arg")
+done
+exec /opt/google/chrome/google-chrome --disable-features=CalculateNativeWinOcclusion --force-renderer-accessibility "${args[@]}"

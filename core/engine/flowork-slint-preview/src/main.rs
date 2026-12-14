@@ -99,17 +99,7 @@ fn systemctl_verb(action: &str) -> Result<&'static str, &'static str> {
     }
 }
 
-fn check_power_action_allowed(nested_shell: bool) -> Result<(), &'static str> {
-    if nested_shell {
-        Err("Power actions are disabled in nested shell mode.")
-    } else {
-        Ok(())
-    }
-}
-
 fn request_power_action(action: &str) -> Result<(), String> {
-    check_power_action_allowed(std::env::var_os("FLOWORK_NESTED_SHELL").is_some())
-        .map_err(str::to_string)?;
     let verb = systemctl_verb(action).map_err(str::to_string)?;
     let output = Command::new("systemctl")
         .arg(verb)
@@ -1938,7 +1928,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{check_power_action_allowed, systemctl_verb};
+    use super::systemctl_verb;
 
     #[test]
     fn power_actions_only_map_to_restart_and_shutdown_commands() {
@@ -1948,11 +1938,5 @@ mod tests {
             systemctl_verb("anything-else"),
             Err("Unsupported power action.")
         );
-    }
-
-    #[test]
-    fn nested_shell_mode_blocks_host_power_actions() {
-        assert!(check_power_action_allowed(true).is_err());
-        assert!(check_power_action_allowed(false).is_ok());
     }
 }

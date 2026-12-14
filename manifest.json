@@ -1,15 +1,15 @@
 {
   "format_version": "1.1",
-  "generated_at": "2026-12-13T23:55:13Z",
+  "generated_at": "2026-12-14T02:18:05Z",
   "version": "1.0.1",
-  "manifest_id": "b141901c0c6341fb011c66c5a187c9bffbde01c3101fd51406e1b1a2d447ed14",
+  "manifest_id": "a960cde23033341edfcf7c50759842f2f09543893fdf685f905f3bbabcfbd9ac",
   "commit": "",
   "branch": "main",
   "repository": "https://github.com/pujikhikmah1-collab/DESKTOP-AGENT.git",
   "raw_base_url": "https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/main",
-  "total_files": 4250,
-  "total_symlinks": 279,
-  "total_bytes": 1027988279,
+  "total_files": 4257,
+  "total_symlinks": 280,
+  "total_bytes": 1079168196,
   "files": {
     "core/.gitignore": {
       "sha256": "b639b3ceac47da8b9a5467d315d59dbf8119ff2e31bf6902d2357b3993680abb",
@@ -3570,9 +3570,9 @@
       "target": "/opt/floworkos/theme/flowork_neural_bridge.py"
     },
     "core/theme/flowork-wallpaper-settings.py": {
-      "sha256": "eed4e26fc498ff0a70d90d4c850d62150bbe9c9eb0ac3bdadbef15b5573bbd3d",
-      "size": 25766,
-      "mode": "775",
+      "sha256": "fb61562d3764d6d820f329025a8e93813d79ddcd80b4f0d07ff7f9f8b7af45da",
+      "size": 17994,
+      "mode": "755",
       "target": "/opt/floworkos/theme/flowork-wallpaper-settings.py"
     },
     "core/theme/dock-default.json": {
@@ -4512,9 +4512,9 @@
       "target": "/opt/floworkos/bin/mrflow-crystallize"
     },
     "core/bin/flowork-upload": {
-      "sha256": "d95a3c76bac8cd2604d79262369e410ca5d11c5c63215932e4ab4daf7ae075cb",
-      "size": 30407,
-      "mode": "775",
+      "sha256": "031af16cc8643c8f54f956d4a0e70362cc2599902bf1af23949972b8c78aea2f",
+      "size": 32604,
+      "mode": "755",
       "target": "/opt/floworkos/bin/flowork-upload"
     },
     "core/bin/flowork-omni-seo": {
@@ -4716,8 +4716,8 @@
       "target": "/opt/floworkos/bin/flowork-action-hud"
     },
     "core/bin/flowork-desktop-hub": {
-      "sha256": "947ba805c8abf4c8cf1c48ead1a28150c002481c7cb843e1e7daa0ad8232bef2",
-      "size": 1228760,
+      "sha256": "68a5c58cbfaef2bae57f129c8167a78218e2968d6c4f98999ea665a2c05eac1c",
+      "size": 1203712,
       "mode": "755",
       "target": "/opt/floworkos/bin/flowork-desktop-hub"
     },
@@ -4812,8 +4812,8 @@
       "target": "/opt/floworkos/bin/mrflow-terminal"
     },
     "core/bin/flowork-screenshot": {
-      "sha256": "932ce7005679f8be4fd623b52d81ed8457099e36f958a65468dc08e6fa907b17",
-      "size": 35766,
+      "sha256": "35e990b79811ce6250db45d82f388e676bb32c338a83402547366be04cda91db",
+      "size": 35724,
       "mode": "755",
       "target": "/opt/floworkos/bin/flowork-screenshot"
     },
@@ -4888,6 +4888,12 @@
       "size": 16198,
       "mode": "775",
       "target": "/opt/floworkos/bin/flowork-present"
+    },
+    "core/bin/flowork-slint-preview": {
+      "sha256": "7c4aa0fcb09d957097ce30bf019f7b08057ddda17661a0fed9923f07735df622",
+      "size": 40155632,
+      "mode": "755",
+      "target": "/opt/floworkos/bin/flowork-slint-preview"
     },
     "core/bin/flowork-cgroup-guardian": {
       "sha256": "ff4d6910c6ee0ded533d58ac99923612bfa223e3d34559eeafbc64cd5fcb61d6",
@@ -5310,8 +5316,8 @@
       "target": "/opt/floworkos/iso-builder/.gitignore"
     },
     "core/iso-builder/build-live-iso.sh": {
-      "sha256": "a22096b8dfd20dd19fb95e0b853a7ad1b1b2c55a4cf4a52282908f2faae05323",
-      "size": 98420,
+      "sha256": "b316270b324309d905a52761acc910e45ed909a81322405971030a1ddbaea0ae",
+      "size": 98423,
       "mode": "755",
       "target": "/opt/floworkos/iso-builder/build-live-iso.sh"
     },
@@ -5892,8 +5898,8 @@
       "target": "/opt/floworkos/apps/flowork-volume/tests/test_ui.py"
     },
     "core/apps/flowork-network/README.md": {
-      "sha256": "278d9a739addc115c0402d952bc156f7752d735f79b2b73e9b9166866291ddac",
-      "size": 2129,
+      "sha256": "553b4e9f994d9ef277674a2abb8b0ad3716e216137aae6a061ca2f09fa5bbf6a",
+      "size": 1900,
       "mode": "644",
       "target": "/opt/floworkos/apps/flowork-network/README.md"
     },
@@ -5952,8 +5958,8 @@
       "target": "/opt/floworkos/apps/flowork-search/tauri.conf.json"
     },
     "core/apps/flowork-search/README.md": {
-      "sha256": "426d2a72d4137c7fdf2176862ae84f0d9be412228d9a4d275c020248c77c5bff",
-      "size": 1219,
+      "sha256": "e252e4cde7148de73fdba99dc3b15e98b5125743c291f1c1e618993bcd7edbe4",
+      "size": 1225,
       "mode": "664",
       "target": "/opt/floworkos/apps/flowork-search/README.md"
     },
@@ -5994,14 +6000,14 @@
       "target": "/opt/floworkos/apps/flowork-search/src/metrics.rs"
     },
     "core/apps/flowork-search/src/main.rs": {
-      "sha256": "a4ac5241703aedfe1d733ee99fc50ea57bba650acce9dde091cf2160ad8baac2",
-      "size": 20364,
+      "sha256": "b0f05631a64115a8f73b69d6ac04e060c65570f48b86321987c2173533175d17",
+      "size": 20314,
       "mode": "664",
       "target": "/opt/floworkos/apps/flowork-search/src/main.rs"
     },
     "core/apps/flowork-search/bin/flowork-search": {
-      "sha256": "e7261768eb7f861f7b603fdd696f584330fdda770108cce11e9bf0768e25ff3e",
-      "size": 12449936,
+      "sha256": "af3c91b4148b60c70f3c4ad4535938c7553e3c83e0e2fd44a60e76b2c7fdce78",
+      "size": 12448928,
       "mode": "755",
       "target": "/opt/floworkos/apps/flowork-search/bin/flowork-search"
     },
@@ -7068,8 +7074,8 @@
       "target": "/opt/floworkos/engine/flowork-desktop-hub/src/github_trending_widget.rs"
     },
     "core/engine/flowork-desktop-hub/src/wallpaper_widget.rs": {
-      "sha256": "49cc85b9d68a0bed35ee11626c56bc902300921b2aac62a3e5987ed0a168092f",
-      "size": 42003,
+      "sha256": "2088096ff17040ec4a0159960aca4a9426f747744a3fe5839e8f929f2a7d5f9c",
+      "size": 41435,
       "mode": "644",
       "target": "/opt/floworkos/engine/flowork-desktop-hub/src/wallpaper_widget.rs"
     },
@@ -7128,8 +7134,8 @@
       "target": "/opt/floworkos/engine/flowork-desktop-hub/src/chrome_profile_widget.rs"
     },
     "core/engine/flowork-desktop-hub/src/main.rs": {
-      "sha256": "7d07e275f8826508254c3054297e2d211822393c69b464164510b91f7291b91e",
-      "size": 51099,
+      "sha256": "11353564f5cd08e2a85333e57bac90709acc0be1c0f482d2d6b10c6519182682",
+      "size": 51019,
       "mode": "644",
       "target": "/opt/floworkos/engine/flowork-desktop-hub/src/main.rs"
     },
@@ -8099,27 +8105,63 @@
       "mode": "644",
       "target": "/opt/floworkos/engine/shutdown_timer/src/main.rs"
     },
+    "core/engine/flowork-compositor/flowork-session.sh": {
+      "sha256": "dd5c6d7262104515333019f99ed60e7e335c7ffd4e2ec412f1f93be0a98973d2",
+      "size": 472,
+      "mode": "755",
+      "target": "/opt/floworkos/engine/flowork-compositor/flowork-session.sh"
+    },
     "core/engine/flowork-compositor/README.md": {
-      "sha256": "4570d933c6b016b0cb6868066bcf4cffaca97a9aaaa6e3580783e1b5b555b4d9",
-      "size": 8073,
+      "sha256": "b23a5b2abefbe5b5068b367d7521466129285e9a755538d65a41c5f07b9299e2",
+      "size": 11602,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-compositor/README.md"
     },
     "core/engine/flowork-compositor/Cargo.lock": {
-      "sha256": "10d13d5e71756fec9cbf5b8251db7efb84e3f70b12e33dd41298f6f280578e91",
-      "size": 59836,
+      "sha256": "eb2878bc758e116b81ede7f918e78cc68bf5d186378a9ffe442db8a38d245d84",
+      "size": 61326,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-compositor/Cargo.lock"
     },
     "core/engine/flowork-compositor/Cargo.toml": {
-      "sha256": "8b817144a718ecaf02bbe23bebd90224c57fa3c0f594d208e656f392daa69def",
-      "size": 487,
+      "sha256": "2464a66d8613aa467d63961ad8fb78fa091cc15454c79b69ca4a423dc43ddfd4",
+      "size": 736,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-compositor/Cargo.toml"
     },
+    "core/engine/flowork-compositor/flowork-compositor": {
+      "sha256": "3b901c3cc526d9ccb34725607d44bf49ba644cd876ee48f534fe423c058c3811",
+      "size": 10996632,
+      "mode": "755",
+      "target": "/opt/floworkos/engine/flowork-compositor/flowork-compositor"
+    },
+    "core/engine/flowork-compositor/sddm-autologin.conf": {
+      "sha256": "1e867458c0dc8c80e27408a4595a6297ed72f828cd926992b7618475dc82587d",
+      "size": 44,
+      "mode": "664",
+      "target": "/opt/floworkos/engine/flowork-compositor/sddm-autologin.conf"
+    },
+    "core/engine/flowork-compositor/flowork-smithay.desktop": {
+      "sha256": "7037fad015a966ff6a4587b2c4dc03b0e47237a880f8a0fc909227103e661d82",
+      "size": 226,
+      "mode": "664",
+      "target": "/opt/floworkos/engine/flowork-compositor/flowork-smithay.desktop"
+    },
+    "core/engine/flowork-compositor/tty1-getty-override.conf": {
+      "sha256": "27c760ff851a225b4bc807c52beeed559de6ead7eed1e3d875ecf0edb8ff88e2",
+      "size": 83,
+      "mode": "664",
+      "target": "/opt/floworkos/engine/flowork-compositor/tty1-getty-override.conf"
+    },
+    "core/engine/flowork-compositor/flowork-tty1-autostart.sh": {
+      "sha256": "d2066bc1a078b7e394d72658c0cd8e6f29d8e988339efaaf853e3028aa3150a2",
+      "size": 241,
+      "mode": "664",
+      "target": "/opt/floworkos/engine/flowork-compositor/flowork-tty1-autostart.sh"
+    },
     "core/engine/flowork-compositor/src/main.rs": {
-      "sha256": "7d927b7d581654f067278177322dec559c8b0373598ea45c02ef3943620a5fd2",
-      "size": 55491,
+      "sha256": "d1248786c8f2a9cf149b43752a70c41c9a14373271d9c9a0b801fc59df440462",
+      "size": 107456,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-compositor/src/main.rs"
     },
@@ -8400,8 +8442,8 @@
       "target": "/opt/floworkos/engine/flowork_stealth/gui/flowork-stealth-gui.py"
     },
     "core/engine/flowork-slint-preview/README.md": {
-      "sha256": "ddde9c7dc6802d16c09228322b2a6a4bcf5035b991d428cc9b11941e3b498449",
-      "size": 2361,
+      "sha256": "48c2a8a19bd3b9dbe380342847772ca0869fdd5b6ca5c109b225ba79efecafee",
+      "size": 2265,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-slint-preview/README.md"
     },
@@ -8418,9 +8460,9 @@
       "target": "/opt/floworkos/engine/flowork-slint-preview/Cargo.toml"
     },
     "core/engine/flowork-slint-preview/flowork-slint-preview": {
-      "sha256": "136067982d4feb5b447bc1d616acc8320925344ba290904863c09f9548c8914e",
-      "size": 40180952,
-      "mode": "775",
+      "sha256": "754345a42a86a258478279f4227a8110b59b5ecc3e518eedb11f020ebc98900c",
+      "size": 40186536,
+      "mode": "755",
       "target": "/opt/floworkos/engine/flowork-slint-preview/flowork-slint-preview"
     },
     "core/engine/flowork-slint-preview/build.rs": {
@@ -8436,14 +8478,14 @@
       "target": "/opt/floworkos/engine/flowork-slint-preview/src/system_status.rs"
     },
     "core/engine/flowork-slint-preview/src/window_tracker.rs": {
-      "sha256": "afdc5f77f4591c08b2558de60441bf9198b4e7cd4d7ffed9f2a9e48b4c035aee",
-      "size": 9731,
+      "sha256": "cb95e7d426c86e0793ed367a1b2ca9373a7d4115e3226f3ac96994830f17fd79",
+      "size": 6735,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-slint-preview/src/window_tracker.rs"
     },
     "core/engine/flowork-slint-preview/src/launcher.rs": {
-      "sha256": "f89c82bf79f6288e963768018e01534095fb27daf3bfd3168305d02cabdbf02f",
-      "size": 22164,
+      "sha256": "a7d4a88230c0d6f611d1dee378412ebbfbcfb27801fda76a548a8dbf3268bcb5",
+      "size": 21883,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-slint-preview/src/launcher.rs"
     },
@@ -8460,8 +8502,8 @@
       "target": "/opt/floworkos/engine/flowork-slint-preview/src/context_menu.rs"
     },
     "core/engine/flowork-slint-preview/src/main.rs": {
-      "sha256": "8e257acb4c4f58adad99928a1b67c3b12b832a943e1d4e424de5e166cffed34a",
-      "size": 70774,
+      "sha256": "0205f32a74a6602e024d749ea783cd7150cafdc52cf6ef31cdbc4c912f1cf61a",
+      "size": 70229,
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-slint-preview/src/main.rs"
     },
@@ -13578,7 +13620,7 @@
       "target": "/opt/floworkos/connector/bin/flowork-connector"
     },
     "core/connector/config/models.json": {
-      "sha256": "2c8efb5c59f305d05745cb739886471bbb235809afd6dd392ad3374539d7fcb7",
+      "sha256": "1fac0b9a2bf00def82e8b482cfd66d06066209a57aba133265e01ff33a53bff6",
       "size": 11452,
       "mode": "664",
       "target": "/opt/floworkos/connector/config/models.json"
@@ -19566,8 +19608,8 @@
       "target": "/opt/floworkos/system/system_promp/SKILL.md"
     },
     "core/system/system_promp/promps/triggers.json": {
-      "sha256": "e0a89afcd22860752e07c497640f3fb8102cf6366042edcf109ef711e5c5402c",
-      "size": 113136,
+      "sha256": "f9d590fd8631f069237be9f161c7a9a5ffdacc4c4ca46e30943363854d09f40c",
+      "size": 113221,
       "mode": "664",
       "target": "/opt/floworkos/system/system_promp/promps/triggers.json"
     },
@@ -20027,6 +20069,12 @@
       "mode": "664",
       "target": "/opt/floworkos/system/system_promp/promps/triggers/context_budgeting_and_offline_prompt_guard.md"
     },
+    "core/system/system_promp/promps/triggers/smithay_desktop_layers.md": {
+      "sha256": "e033427ca00999a875cdaaf319a4c063001a04adf6ae10273880f8646304bf8e",
+      "size": 1168,
+      "mode": "664",
+      "target": "/opt/floworkos/system/system_promp/promps/triggers/smithay_desktop_layers.md"
+    },
     "core/system/system_promp/promps/triggers/adversarial_code_review.md": {
       "sha256": "1a7457da12b35c2e99b853f2c951c0a41100c531b5746c76816009de3d6a21fc",
       "size": 1445,
@@ -20435,12 +20483,6 @@
       "mode": "664",
       "target": "/opt/floworkos/system/system_promp/promps/triggers/recflow_recorder_invariants.md"
     },
-    "core/system/system_promp/promps/triggers/niri_desktop_layers.md": {
-      "sha256": "39e13f0f81aa961619bc9ee4c60ab323ef192c78516c3ec03b592789ac71b326",
-      "size": 1150,
-      "mode": "664",
-      "target": "/opt/floworkos/system/system_promp/promps/triggers/niri_desktop_layers.md"
-    },
     "core/system/system_promp/promps/triggers/sovereign_development_golden_rules.md": {
       "sha256": "c5ea762a1aec3cd167511680d7530a3cb6a795ebd13b062a17e5df1965cc2aad",
       "size": 1576,
@@ -20568,8 +20610,8 @@
       "target": "/opt/floworkos/system/system_promp/promps/triggers/window_animation_and_dock_invariants.md"
     },
     "core/system/system_promp/promps/triggers/iso.md": {
-      "sha256": "6c30f594bd844d615fcd6c5ea84a31ab4b822a1ab08b9d09807e078d314c1683",
-      "size": 2994,
+      "sha256": "a5a750bf978cda2fc01cd248a8df0a04d85fece29a76d73f7379c6e201b1087d",
+      "size": 3002,
       "mode": "664",
       "target": "/opt/floworkos/system/system_promp/promps/triggers/iso.md"
     },
@@ -25008,8 +25050,8 @@
       "target": "/usr/local/bin/mrflow-tray-menu"
     },
     "system/bin/google-chrome-stable": {
-      "sha256": "bcf0acd269b69d25cc2324f9b635e2cfedec50d03f377d73987fedd88030ede6",
-      "size": 268,
+      "sha256": "f73bbe8b3c5f4025ca3c3f1930d33ca34c7932fc3095b4c5a293a24fc9429649",
+      "size": 433,
       "mode": "775",
       "target": "/usr/local/bin/google-chrome-stable"
     },
@@ -25140,8 +25182,8 @@
       "target": "/opt/floworkos/iso-builder/.gitignore"
     },
     "iso-builder/build-live-iso.sh": {
-      "sha256": "a22096b8dfd20dd19fb95e0b853a7ad1b1b2c55a4cf4a52282908f2faae05323",
-      "size": 98420,
+      "sha256": "b316270b324309d905a52761acc910e45ed909a81322405971030a1ddbaea0ae",
+      "size": 98423,
       "mode": "755",
       "target": "/opt/floworkos/iso-builder/build-live-iso.sh"
     },
@@ -25516,6 +25558,10 @@
     "core/tools/short_foundry/run.py": {
       "link_target": "short_engine.py",
       "target": "/opt/floworkos/tools/short_foundry/run.py"
+    },
+    "core/theme/flowork-motion-ambient": {
+      "link_target": "/opt/floworkos/bin/flowork-desktop-hub",
+      "target": "/opt/floworkos/theme/flowork-motion-ambient"
     },
     "core/bin/flowork-title-gen": {
       "link_target": "/opt/floworkos/engine/title_generator/title_generator.py",

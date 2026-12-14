@@ -176,7 +176,7 @@ check_prerequisites() {
 
     echo "│ [✓] Retired custom GTK stylesheets are excluded from live profiles"
 
-    # 5b. Verify the standard GTK fallback used by Niri clients and greeter.
+    # 5b. Verify the standard GTK fallback used by desktop clients and greeter.
     if [ -f "/usr/share/themes/Adwaita/gtk-3.0/gtk.css" ] \
         && [ -f "/usr/share/icons/Adwaita/index.theme" ]; then
         echo "│ [✓] Adwaita GTK & Icon Integration : OK"

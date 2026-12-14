@@ -11,12 +11,14 @@ drm = [
     "smithay/backend_libinput",
     "smithay/backend_session_libseat",
     "smithay/backend_udev",
+    "dep:signal-hook",
 ]
 drm-probe = ["smithay/backend_session_libseat", "smithay/backend_udev"]
 
 [dependencies]
 smithay = { version = "=0.7.0", default-features = false, features = ["backend_winit", "desktop", "wayland_frontend", "use_system_lib", "xwayland"] }
 serde_json = "1"
+signal-hook = { version = "0.3", optional = true }
 tracing = "0.1"
 tracing-subscriber = "0.3"
 

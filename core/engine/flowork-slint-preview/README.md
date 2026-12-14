@@ -1,8 +1,8 @@
-# Flowork Slint Desktop Preview
+# Flowork Slint Desktop Shell
 
-Prototype desktop Flowork menggunakan Rust dan Slint 1.19.1. Aplikasi ini
-berjalan sebagai jendela Wayland/X11 biasa; belum menjadi compositor dan belum
-menggantikan Niri, Smithay, atau aplikasi GTK.
+Shell desktop Flowork menggunakan Rust dan Slint 1.19.1 di atas compositor
+Flowork berbasis Smithay. Shell ini mengelola panel, launcher, file manager,
+wallpaper, dan aksi desktop; compositor tetap menangani jendela dan sesi Wayland.
 
 Jalankan dari root repository:
 
@@ -23,9 +23,8 @@ Kolom pencarian launcher selalu tampil di desktop dan bisa difokuskan dengan
 `Ctrl+K`; tombol `Esc` membersihkan pencarian tanpa menyembunyikan kolomnya.
 Tombol START membuka menu daya Restart/Shut Down dengan konfirmasi.
 Panel atas menampilkan jendela aplikasi yang sedang terbuka dengan judul
-maksimal 10 karakter. Klik nama untuk memfokuskan, klik tombol tutup atau klik
-tengah untuk menutup aplikasi. Niri menjaga aplikasi eksternal tetap floating
-dan menyisakan ruang atas agar panel desktop selalu terlihat.
+maksimal 10 karakter. Daftar, fokus, dan penutupan jendela memakai IPC
+compositor Flowork.
 
 Desktop Agent menyimpan riwayat secara lokal dan menyediakan inspeksi workspace
 read-only; koneksi ke LLM eksternal belum tersedia. File yang dilampirkan hanya

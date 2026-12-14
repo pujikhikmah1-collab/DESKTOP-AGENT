@@ -30,5 +30,5 @@ first, then run:
 deno task dev
 ```
 
-The build requires Deno, Rust, GTK 3, and WebKitGTK 4.1. On Niri, the floating
-window rule applies blur only behind the launcher window.
+The build requires Deno, Rust, GTK 3, and WebKitGTK 4.1. Window placement and
+decoration are managed by the active Flowork desktop compositor.

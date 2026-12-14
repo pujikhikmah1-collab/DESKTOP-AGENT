@@ -5,7 +5,7 @@
 # ==============================================================================
 # FITUR UTAMA & JAMINAN ARSITEKTUR:
 # 1. TARGETED DELTA SYNC: Hanya memindai dan menyalin berkas yang benar-benar
-#    berubah/baru diedit. Tidak menyalin ulang payload runtime besar (on-demand).
+#    berubah/baru diedit. Penghapusan hanya dilakukan lewat --delete-repo-path.
 # 2. VAKSIN ANTI-HASH MISMATCH: Otomatis menjalankan flowork-manifest-gen,
 #    memvalidasi integritas 100% SHA-256 (0 mismatches), memperbarui manifest.json.gz,
 #    dan meng-commit bersamaan dengan kode dalam 1 commit atomik.
@@ -15,6 +15,7 @@
 #    - `./upload-flowork-os.sh "pesan komit"`
 #    - `./upload-flowork-os.sh /path/ke/file_baru "pesan komit"`
 #    - `./upload-flowork-os.sh --dry-run`
+#    - `./upload-flowork-os.sh --delete-repo-path core/path/to/retired-file`
 # ==============================================================================
 set -euo pipefail
 
@@ -59,6 +60,7 @@ DRY_RUN=0
 PREPARE_ONLY=0
 REWRITE_ROOT_TAG=""
 EXPLICIT_FILES=()
+DELETE_REPO_PATHS=()
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -66,6 +68,12 @@ while [ $# -gt 0 ]; do
             DRY_RUN=1; shift ;;
         --prepare-only)
             PREPARE_ONLY=1; shift ;;
+        --delete-repo-path)
+            if [ $# -lt 2 ] || [ -z "$2" ]; then
+                echo "--delete-repo-path requires a repository-relative path." >&2
+                exit 2
+            fi
+            DELETE_REPO_PATHS+=("$2"); shift 2 ;;
         -m|--message)
             CUSTOM_MSG="${2:-}"; shift 2 ;;
         --rewrite-root-tag)
@@ -77,6 +85,7 @@ while [ $# -gt 0 ]; do
             echo "  -m, --message <msg>  Custom commit message"
             echo "  --dry-run            Audit and verify without committing/pushing"
             echo "  --prepare-only       Mirror and generate manifest without committing/pushing"
+            echo "  --delete-repo-path <path>  Delete a managed repo file absent from the PC"
             echo "  --rewrite-root-tag <tag>  Amend a one-commit root and atomically force-update its matching tag"
             echo "  -h, --help           Show this help"
             echo ""
@@ -178,11 +187,16 @@ if [ "${#EXPLICIT_FILES[@]}" -gt 0 ]; then
 fi
 
 # Run a non-destructive .gitignore-driven mirror & host-to-stage integrity gate
-STAGE_DIR_ENV="${STAGE_DIR}" DRY_RUN_ENV="${DRY_RUN}" python3 - <<'PYEOF'
-import os, sys, shutil, hashlib, subprocess
+DELETE_REPO_PATHS_JSON="$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1:]))' "${DELETE_REPO_PATHS[@]}")"
+STAGE_DIR_ENV="${STAGE_DIR}" \
+DRY_RUN_ENV="${DRY_RUN}" \
+DELETE_REPO_PATHS_ENV="${DELETE_REPO_PATHS_JSON}" \
+python3 - <<'PYEOF'
+import os, sys, shutil, hashlib, subprocess, json
 
 stage_dir = os.environ["STAGE_DIR_ENV"]
 dry_run = os.environ.get("DRY_RUN_ENV", "0") == "1"
+requested_deletions = json.loads(os.environ.get("DELETE_REPO_PATHS_ENV", "[]"))
 flowork_root = "/opt/floworkos"
 policy_path = os.path.join(stage_dir, "core", "bin", "flowork_sync_policy.py")
 if not os.path.isfile(policy_path):
@@ -365,7 +379,39 @@ ignored = git_ignored_set(sorted(set(pc_all.keys()) | set(repo_all.keys())))
 pc_active = {k: v for k, v in pc_all.items() if k not in ignored}
 repo_active = {k: v for k, v in repo_all.items() if k not in ignored}
 
-adds, updates, repo_only, oversized = [], [], [], []
+adds, updates, repo_only, retired, oversized = [], [], [], [], []
+requested_deletion_paths = set()
+
+for rrel in requested_deletions:
+    normalized = rrel.replace("\\", "/")
+    source_path = target_for_repo_path(normalized)
+    if (
+        not normalized
+        or normalized.startswith("/")
+        or normalized != os.path.normpath(normalized).replace("\\", "/")
+        or source_path is None
+        or is_protected(normalized)
+    ):
+        print(f"  [ERROR] Refusing invalid or unmanaged delete path: {rrel}")
+        sys.exit(1)
+    if os.path.lexists(source_path):
+        print(f"  [ERROR] Refusing delete because the file still exists on the PC: {rrel}")
+        sys.exit(1)
+    tracked = subprocess.run(
+        ["git", "-C", stage_dir, "ls-files", "--error-unmatch", "--", normalized],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    ).returncode == 0
+    if not tracked:
+        print(f"  [ERROR] Delete target is not tracked in the staging repository: {rrel}")
+        sys.exit(1)
+    if normalized in requested_deletion_paths:
+        print(f"  [ERROR] Duplicate delete target: {rrel}")
+        sys.exit(1)
+    requested_deletion_paths.add(normalized)
+    repo_path = repo_active.get(normalized, (os.path.join(stage_dir, normalized), False))[0]
+    retired.append((normalized, repo_path))
 
 for rrel, (sf, is_link) in sorted(pc_active.items()):
     rf = os.path.join(stage_dir, rrel)
@@ -393,7 +439,7 @@ for rrel, (sf, is_link) in sorted(pc_active.items()):
                 updates.append((rrel, sf, rf, is_link))
 
 for rrel, (rf, _) in sorted(repo_active.items()):
-    if rrel not in pc_active:
+    if rrel not in pc_active and rrel not in requested_deletion_paths:
         repo_only.append((rrel, rf))
 
 if oversized:
@@ -404,16 +450,25 @@ if oversized:
 
 print(
     f"  → Mirror plan: +{len(adds)} add, ~{len(updates)} update, "
-    f"-0 delete, {len(repo_only)} staging-only file(s) preserved "
+    f"-{len(retired)} retired file(s), {len(repo_only)} staging-only file(s) preserved "
     f"(ignored: {len(ignored)})"
 )
 if dry_run:
-    for tag, items in [("ADD", adds), ("UPDATE", updates), ("PRESERVE", repo_only)]:
+    for tag, items in [
+        ("ADD", adds),
+        ("UPDATE", updates),
+        ("DELETE", retired),
+        ("PRESERVE", repo_only),
+    ]:
         for item in items[:15]:
             print(f"    [{tag}] {item[0]}")
         if len(items) > 15:
             print(f"    [{tag}] ... and {len(items) - 15} more")
     sys.exit(0)
+
+for rrel, rf in retired:
+    if os.path.lexists(rf):
+        os.unlink(rf)
 
 for rrel, sf, rf, is_link in adds + updates:
     os.makedirs(os.path.dirname(rf), exist_ok=True)

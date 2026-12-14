@@ -12,6 +12,11 @@ use std::{
 };
 
 use serde_json::{json, Value};
+#[cfg(feature = "drm")]
+use signal_hook::{
+    consts::signal::{SIGINT, SIGTERM},
+    flag as signal_flag,
+};
 use smithay::{
     backend::{
         allocator::dmabuf::Dmabuf,
@@ -116,6 +121,8 @@ use smithay::{
 };
 #[cfg(feature = "drm")]
 use std::io::IsTerminal;
+#[cfg(feature = "drm")]
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[cfg(feature = "drm")]
 smithay::backend::renderer::element::render_elements! {
@@ -125,28 +132,143 @@ smithay::backend::renderer::element::render_elements! {
     CursorShape=SolidColorRenderElement,
 }
 
+#[derive(Clone, Copy)]
+enum DrmLaunchMode {
+    BoundedTest,
+    LoginSession,
+}
+
+fn process_matches_login_session(
+    session_type: &str,
+    process_session: u32,
+    login_leader: u32,
+    process_id: u32,
+) -> bool {
+    match session_type {
+        "tty" => process_session == login_leader,
+        "wayland" => process_session == process_id,
+        _ => false,
+    }
+}
+
 #[cfg(feature = "drm")]
-fn require_dedicated_tty() -> Result<(), Box<dyn Error>> {
-    const TEST_TTY: &str = "tty3";
+fn require_dedicated_tty(mode: DrmLaunchMode) -> Result<(), Box<dyn Error>> {
     if smithay::reexports::rustix::process::geteuid().is_root() {
         return Err("The DRM backend must not be run as root.".into());
     }
-    if !io::stdin().is_terminal() {
-        return Err(format!("DRM backend requires an interactive {TEST_TTY} terminal.").into());
-    }
-
-    let terminal = fs::read_link("/proc/self/fd/0")?;
-    let terminal_name = terminal
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or("Could not identify the terminal attached to stdin.")?;
     let active_terminal = fs::read_to_string("/sys/class/tty/tty0/active")?;
-    if terminal_name != TEST_TTY || active_terminal.trim() != TEST_TTY {
-        return Err(format!(
-            "DRM backend is restricted to active /dev/{TEST_TTY}; stdin is attached to {terminal_name} and the active VT is {}.",
-            active_terminal.trim()
-        )
-        .into());
+
+    match mode {
+        DrmLaunchMode::BoundedTest => {
+            const TEST_TTY: &str = "tty3";
+            if !io::stdin().is_terminal() {
+                return Err(
+                    format!("DRM test requires an interactive {TEST_TTY} terminal.").into(),
+                );
+            }
+            let terminal = fs::read_link("/proc/self/fd/0")?;
+            let terminal_name = terminal
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or("Could not identify the terminal attached to stdin.")?;
+            if terminal_name != TEST_TTY || active_terminal.trim() != TEST_TTY {
+                return Err(format!(
+                    "DRM test is restricted to active /dev/{TEST_TTY}; stdin is attached to {terminal_name} and the active VT is {}.",
+                    active_terminal.trim()
+                )
+                .into());
+            }
+        }
+        DrmLaunchMode::LoginSession => {
+            const SESSION_TTY: &str = "tty1";
+            let session_type = std::env::var("XDG_SESSION_TYPE").unwrap_or_default();
+            if std::env::var("XDG_VTNR").as_deref() != Ok("1")
+                || !matches!(session_type.as_str(), "tty" | "wayland")
+                || active_terminal.trim() != SESSION_TTY
+            {
+                return Err(
+                    "Persistent DRM mode requires the active local login session on tty1.".into(),
+                );
+            }
+
+            let terminal = fs::read_link("/proc/self/fd/0")?;
+            let terminal_name = terminal
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or("Could not identify the login terminal attached to stdin.")?;
+            if terminal_name != SESSION_TTY || !io::stdin().is_terminal() {
+                return Err(
+                    "Persistent DRM mode must be launched directly by the tty1 login session."
+                        .into(),
+                );
+            }
+
+            let process_stat = fs::read_to_string("/proc/self/stat")?;
+            let (_, process_fields) = process_stat
+                .rsplit_once(')')
+                .ok_or("Could not identify the login-session process.")?;
+            let process_fields = process_fields.split_whitespace().collect::<Vec<_>>();
+            let process_id = std::process::id();
+            let process_session = process_fields
+                .get(3)
+                .ok_or("Could not identify the login-session ID.")?
+                .parse::<u32>()?;
+
+            let session_id = std::env::var("XDG_SESSION_ID")?;
+            if session_id.is_empty() || !session_id.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err("The active logind session ID is missing or invalid.".into());
+            }
+            let session = Command::new("loginctl")
+                .arg("show-session")
+                .arg(&session_id)
+                .arg("--no-pager")
+                .args([
+                    "-p", "User", "-p", "Seat", "-p", "VTNr", "-p", "TTY", "-p", "Type", "-p",
+                    "Class", "-p", "Remote", "-p", "Active", "-p", "Leader",
+                ])
+                .output()?;
+            if !session.status.success() {
+                return Err("Could not verify the active logind session.".into());
+            }
+            let properties = String::from_utf8(session.stdout)?;
+            let session_leader = properties
+                .lines()
+                .find_map(|line| line.strip_prefix("Leader="))
+                .ok_or("Could not identify the active logind session leader.")?
+                .parse::<u32>()?;
+            if !process_matches_login_session(
+                &session_type,
+                process_session,
+                session_leader,
+                process_id,
+            ) {
+                return Err(
+                    "Persistent DRM mode cannot be launched from a terminal inside another desktop."
+                        .into(),
+                );
+            }
+            let required_properties = [
+                format!(
+                    "User={}",
+                    smithay::reexports::rustix::process::geteuid().as_raw()
+                ),
+                "Seat=seat0".to_owned(),
+                "VTNr=1".to_owned(),
+                "TTY=tty1".to_owned(),
+                format!("Type={session_type}"),
+                "Class=user".to_owned(),
+                "Remote=no".to_owned(),
+                "Active=yes".to_owned(),
+            ];
+            if required_properties
+                .iter()
+                .any(|property| !properties.lines().any(|line| line == property))
+            {
+                return Err(
+                    "Persistent DRM mode requires the active local user login on tty1.".into(),
+                );
+            }
+        }
     }
     Ok(())
 }
@@ -206,8 +328,11 @@ fn find_connected_output(
 }
 
 #[cfg(feature = "drm")]
-fn create_drm_backend(display_handle: &DisplayHandle) -> Result<DrmStartup, Box<dyn Error>> {
-    require_dedicated_tty()?;
+fn create_drm_backend(
+    display_handle: &DisplayHandle,
+    launch_mode: DrmLaunchMode,
+) -> Result<DrmStartup, Box<dyn Error>> {
+    require_dedicated_tty(launch_mode)?;
 
     let (mut session, session_notifier) = LibSeatSession::new()?;
     if !session.is_active() {
@@ -297,7 +422,7 @@ fn create_drm_backend(display_handle: &DisplayHandle) -> Result<DrmStartup, Box<
     type RenderElements = DrmRenderElement;
     let render_elements = DrmOutputRenderElements::<GlesRenderer, RenderElements>::default();
     let planes = output_manager.device().planes(&crtc)?;
-    require_dedicated_tty()?;
+    require_dedicated_tty(launch_mode)?;
     if !session.is_active() {
         return Err("The libseat session paused before DRM output initialization.".into());
     }
@@ -579,8 +704,7 @@ fn compose_render_elements<E>(mut cursor_elements: Vec<E>, space_elements: Vec<E
 fn configure_nested_wayland_client(command: &mut Command, socket_name: &str) {
     command
         .env("WAYLAND_DISPLAY", socket_name)
-        .env_remove("DISPLAY")
-        .env_remove("NIRI_SOCKET");
+        .env_remove("DISPLAY");
 }
 
 fn toplevel_size_hints(surface: &WlSurface) -> (Size<i32, Logical>, Size<i32, Logical>) {
@@ -2401,11 +2525,11 @@ fn render_drm_frame(state: &mut FloworkState, frame_time: Duration) -> Result<()
 }
 
 #[cfg(feature = "drm")]
-fn run_drm(timeout: Duration) -> Result<(), Box<dyn Error>> {
-    require_dedicated_tty()?;
+fn run_drm(timeout: Option<Duration>, launch_mode: DrmLaunchMode) -> Result<(), Box<dyn Error>> {
+    require_dedicated_tty(launch_mode)?;
     let (mut event_loop, display_handle, socket_name) = create_wayland_loop()?;
     let loop_handle = event_loop.handle();
-    let startup = create_drm_backend(&display_handle)?;
+    let startup = create_drm_backend(&display_handle, launch_mode)?;
     let seat_name = startup.backend._session.seat();
     let (mut state, _ipc_socket_cleanup) = create_state(
         GraphicsBackend::Drm(startup.backend),
@@ -2471,24 +2595,43 @@ fn run_drm(timeout: Duration) -> Result<(), Box<dyn Error>> {
             DrmEvent::Error(error) => warn!("DRM device event failed: {error}"),
         })?;
 
-    info!(
-        "DRM Wayland socket ready: {socket_name}. Test run is bounded to {} seconds.",
-        timeout.as_secs()
-    );
-    let started = Instant::now();
-    while started.elapsed() < timeout {
-        event_loop.dispatch(Some(Duration::from_millis(8)), &mut state)?;
-        state.space.refresh();
-        state.popup_manager.cleanup();
-        render_drm_frame(&mut state, started.elapsed())?;
-        state.display_handle.flush_clients()?;
+    let shutdown = Arc::new(AtomicBool::new(false));
+    signal_flag::register(SIGINT, Arc::clone(&shutdown))?;
+    signal_flag::register(SIGTERM, Arc::clone(&shutdown))?;
+    match timeout {
+        Some(timeout) => info!(
+            "DRM Wayland socket ready: {socket_name}. Test run is bounded to {} seconds.",
+            timeout.as_secs()
+        ),
+        None => info!("Persistent DRM Wayland session ready on tty1: {socket_name}."),
     }
-
-    if let Some(child) = state.shell_child.as_mut() {
-        if child.try_wait()?.is_none() {
-            child.kill()?;
+    let started = Instant::now();
+    let run_result = (|| -> Result<(), Box<dyn Error>> {
+        while !shutdown.load(Ordering::Relaxed)
+            && timeout.map_or(true, |limit| started.elapsed() < limit)
+        {
+            event_loop.dispatch(Some(Duration::from_millis(8)), &mut state)?;
+            state.space.refresh();
+            state.popup_manager.cleanup();
+            render_drm_frame(&mut state, started.elapsed())?;
+            state.display_handle.flush_clients()?;
         }
-        let _ = child.wait()?;
+        Ok(())
+    })();
+
+    let shell_shutdown_result = if let Some(child) = state.shell_child.as_mut() {
+        (|| -> Result<(), Box<dyn Error>> {
+            if child.try_wait()?.is_none() {
+                child.kill()?;
+            }
+            let _ = child.wait()?;
+            Ok(())
+        })()
+    } else {
+        Ok(())
+    };
+    if timeout.is_none() {
+        info!("Persistent DRM session is shutting down.");
     }
     loop_handle.remove(device_token);
     loop_handle.remove(session_token);
@@ -2508,23 +2651,33 @@ fn run_drm(timeout: Duration) -> Result<(), Box<dyn Error>> {
         drop(device_fd);
         owned_device
     };
-    let device_fd = device_fd
-        .try_into()
-        .map_err(|_| io::Error::other("DRM device is still referenced during shutdown."))?;
-    session.close(device_fd)?;
-    info!("Bounded DRM test run ended; compositor resources are being released.");
+    let close_result = (|| -> Result<(), Box<dyn Error>> {
+        let device_fd = device_fd
+            .try_into()
+            .map_err(|_| io::Error::other("DRM device is still referenced during shutdown."))?;
+        session.close(device_fd)?;
+        Ok(())
+    })();
+    shell_shutdown_result?;
+    close_result?;
+    run_result?;
+    info!("DRM session ended; compositor resources are released.");
     Ok(())
 }
 
 enum RunMode {
     Winit,
-    Drm { timeout: Duration },
+    Drm {
+        timeout: Option<Duration>,
+        launch_mode: DrmLaunchMode,
+    },
     Help,
 }
 
 fn parse_run_mode(args: &[String]) -> Result<RunMode, Box<dyn Error>> {
     let mut backend = None;
     let mut timeout_secs = None;
+    let mut login_session = false;
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
@@ -2541,20 +2694,33 @@ fn parse_run_mode(args: &[String]) -> Result<RunMode, Box<dyn Error>> {
                 timeout_secs = Some(seconds);
                 index += 2;
             }
+            "--session" if !login_session => {
+                login_session = true;
+                index += 1;
+            }
             option => return Err(format!("Unknown or incomplete option: {option}").into()),
         }
     }
 
-    match (backend.unwrap_or("winit"), timeout_secs) {
-        ("winit", None) => Ok(RunMode::Winit),
-        ("winit", Some(_)) => Err("--timeout-seconds is only valid with --backend drm.".into()),
-        ("drm", Some(seconds)) => Ok(RunMode::Drm {
-            timeout: Duration::from_secs(seconds),
+    match (backend.unwrap_or("winit"), timeout_secs, login_session) {
+        ("winit", None, false) => Ok(RunMode::Winit),
+        ("winit", Some(_), _) => Err("--timeout-seconds is only valid with --backend drm.".into()),
+        ("winit", None, true) => Err("--session is only valid with --backend drm.".into()),
+        ("drm", Some(seconds), false) => Ok(RunMode::Drm {
+            timeout: Some(Duration::from_secs(seconds)),
+            launch_mode: DrmLaunchMode::BoundedTest,
         }),
-        ("drm", None) => {
-            Err("The DRM backend requires --timeout-seconds (1-60) for a bounded test run.".into())
+        ("drm", None, true) => Ok(RunMode::Drm {
+            timeout: None,
+            launch_mode: DrmLaunchMode::LoginSession,
+        }),
+        ("drm", Some(_), true) => {
+            Err("--session and --timeout-seconds cannot be used together.".into())
         }
-        (name, _) => Err(format!("Unknown compositor backend: {name}").into()),
+        ("drm", None, false) => {
+            Err("The DRM backend requires either --timeout-seconds (1-60) or --session.".into())
+        }
+        (name, _, _) => Err(format!("Unknown compositor backend: {name}").into()),
     }
 }
 
@@ -2563,20 +2729,23 @@ fn main() -> Result<(), Box<dyn Error>> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     match parse_run_mode(&args)? {
         RunMode::Winit => run_winit(),
-        RunMode::Drm { timeout } => {
+        RunMode::Drm {
+            timeout,
+            launch_mode,
+        } => {
             #[cfg(feature = "drm")]
             {
-                run_drm(timeout)
+                run_drm(timeout, launch_mode)
             }
             #[cfg(not(feature = "drm"))]
             {
-                let _ = timeout;
+                let _ = (timeout, launch_mode);
                 Err("The DRM backend is not enabled; rebuild with --features drm.".into())
             }
         }
         RunMode::Help => {
             println!(
-                "Usage: flowork-compositor [--backend winit]\\n       flowork-compositor --backend drm --timeout-seconds <1-60>\\n\\nThe default Winit backend runs nested. DRM is opt-in and restricted to active tty3."
+                "Usage: flowork-compositor [--backend winit]\n       flowork-compositor --backend drm --timeout-seconds <1-60>\n       flowork-compositor --backend drm --session\n\nThe default Winit backend runs nested. Bounded DRM tests require active tty3; persistent DRM sessions require the direct local login on tty1."
             );
             Ok(())
         }
@@ -2618,11 +2787,10 @@ mod tests {
     }
 
     #[test]
-    fn nested_wayland_clients_do_not_inherit_host_display_or_niri_socket() {
+    fn nested_wayland_clients_use_private_wayland_and_drop_host_display() {
         let mut command = Command::new("env");
         command
             .env("DISPLAY", ":host")
-            .env("NIRI_SOCKET", "/tmp/host-niri.sock")
             .env("WAYLAND_DISPLAY", "wayland-host");
         configure_nested_wayland_client(&mut command, "wayland-flowork");
 
@@ -2635,13 +2803,10 @@ mod tests {
         assert!(!environment
             .lines()
             .any(|entry| entry.starts_with("DISPLAY=")));
-        assert!(!environment
-            .lines()
-            .any(|entry| entry.starts_with("NIRI_SOCKET=")));
     }
 
     #[test]
-    fn drm_requires_a_bounded_test_duration() {
+    fn drm_supports_bounded_tests_and_a_guarded_login_session() {
         assert!(matches!(
             parse_run_mode(&[
                 "--backend".into(),
@@ -2649,7 +2814,10 @@ mod tests {
                 "--timeout-seconds".into(),
                 "45".into(),
             ]),
-            Ok(RunMode::Drm { timeout }) if timeout == Duration::from_secs(45)
+            Ok(RunMode::Drm {
+                timeout: Some(timeout),
+                launch_mode: DrmLaunchMode::BoundedTest
+            }) if timeout == Duration::from_secs(45)
         ));
         assert!(matches!(
             parse_run_mode(&[
@@ -2658,9 +2826,28 @@ mod tests {
                 "--timeout-seconds".into(),
                 "60".into(),
             ]),
-            Ok(RunMode::Drm { timeout }) if timeout == Duration::from_secs(60)
+            Ok(RunMode::Drm {
+                timeout: Some(timeout),
+                launch_mode: DrmLaunchMode::BoundedTest
+            }) if timeout == Duration::from_secs(60)
+        ));
+        assert!(matches!(
+            parse_run_mode(&["--backend".into(), "drm".into(), "--session".into(),]),
+            Ok(RunMode::Drm {
+                timeout: None,
+                launch_mode: DrmLaunchMode::LoginSession
+            })
         ));
         assert!(parse_run_mode(&["--backend".into(), "drm".into()]).is_err());
+        assert!(parse_run_mode(&[
+            "--backend".into(),
+            "drm".into(),
+            "--session".into(),
+            "--timeout-seconds".into(),
+            "45".into(),
+        ])
+        .is_err());
+        assert!(parse_run_mode(&["--session".into()]).is_err());
         assert!(parse_run_mode(&[
             "--backend".into(),
             "drm".into(),
@@ -2675,6 +2862,15 @@ mod tests {
             "61".into(),
         ])
         .is_err());
+    }
+
+    #[test]
+    fn persistent_drm_only_accepts_direct_tty_or_wayland_session_leaders() {
+        assert!(process_matches_login_session("tty", 180072, 180072, 180184));
+        assert!(process_matches_login_session("wayland", 949, 928, 949));
+        assert!(!process_matches_login_session("tty", 949, 928, 180184));
+        assert!(!process_matches_login_session("wayland", 949, 928, 1168));
+        assert!(!process_matches_login_session("x11", 949, 928, 949));
     }
 
     #[test]

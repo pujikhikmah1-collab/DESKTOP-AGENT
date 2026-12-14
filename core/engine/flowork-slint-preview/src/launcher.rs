@@ -50,6 +50,7 @@ fn is_vscode_app(app: &AppItem) -> bool {
 }
 
 fn chromium_nested_args(args: &[String], profile_dir: &Path) -> Vec<String> {
+    let _ = profile_dir;
     let mut nested_args = Vec::with_capacity(args.len() + 2);
     let mut skip_next = false;
 
@@ -69,7 +70,6 @@ fn chromium_nested_args(args: &[String], profile_dir: &Path) -> Vec<String> {
     }
 
     nested_args.push("--ozone-platform=wayland".into());
-    nested_args.push(format!("--user-data-dir={}", profile_dir.display()));
     nested_args
 }
 
@@ -130,7 +130,6 @@ fn application_command(
         command
             .env("WAYLAND_DISPLAY", socket_name)
             .env_remove("DISPLAY")
-            .env_remove("NIRI_SOCKET")
             .env("GDK_BACKEND", "wayland,x11")
             .env_remove("QT_QPA_PLATFORM")
             .env_remove("SDL_VIDEODRIVER")
@@ -552,9 +551,6 @@ mod tests {
         assert!(envs
             .iter()
             .any(|(key, value)| *key == "DISPLAY" && *value == Some(std::ffi::OsStr::new(":9"))));
-        assert!(envs
-            .iter()
-            .any(|(key, value)| *key == "NIRI_SOCKET" && value.is_none()));
         assert!(envs.iter().any(|(key, value)| {
             *key == "GDK_BACKEND" && *value == Some(std::ffi::OsStr::new("wayland,x11"))
         }));
@@ -569,7 +565,7 @@ mod tests {
     }
 
     #[test]
-    fn nested_chrome_launch_forces_wayland_and_uses_a_separate_profile() {
+    fn nested_chrome_launch_forces_wayland_and_uses_the_desktop_profile() {
         let app = AppItem {
             id: "google-chrome".into(),
             name: "Google Chrome".into(),
@@ -595,7 +591,6 @@ mod tests {
                 "google-chrome-stable",
                 "--new-window",
                 "--ozone-platform=wayland",
-                "--user-data-dir=/run/user/1000/flowork-nested-chrome-42",
             ]
         );
     }

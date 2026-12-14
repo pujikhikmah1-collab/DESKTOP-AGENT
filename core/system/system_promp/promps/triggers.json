@@ -972,10 +972,10 @@
       "condition": "hasKeywords([\"venv\", \"vocal_master\", \"demucs\", \"bg_remove\", \"unified\", \"runtime\", \"dependency\"])"
     },
     {
-      "id": "niri_desktop_layers",
-      "file": "triggers/niri_desktop_layers.md",
-      "rule": "Active when modifying the Niri desktop artwork, Rust layer renderer, hover effects, network status panel, or wallpaper placement.",
-      "condition": "hasKeywords([\"niri\", \"tengah_desktop\", \"desktop_layer\", \"network_status\", \"wallpaper\", \"desktop_theme\"])"
+      "id": "smithay_desktop_layers",
+      "file": "triggers/smithay_desktop_layers.md",
+      "rule": "Active when modifying the Flowork Smithay desktop artwork, Rust layer renderer, hover effects, network status panel, or wallpaper placement.",
+      "condition": "hasKeywords([\"smithay\", \"flowork_desktop\", \"tengah_desktop\", \"desktop_layer\", \"network_status\", \"wallpaper\", \"desktop_theme\"])"
     },
     {
       "id": "voice_daemon_acoustic_housekeeper",
@@ -1148,10 +1148,10 @@
       "condition": "hasKeywords([\"devto\", \"dev.to\", \"seo_article\", \"article_publish\", \"backlinks\", \"floworkos_promotion\", \"blog_post\"]) || promptContains([\"devto\", \"dev.to\", \"artikel\", \"publish artikel\", \"post artikel\", \"backlink\"])"
     },
     {
-      "id": "niri_desktop_layers",
-      "file": "triggers/niri_desktop_layers.md",
-      "rule": "Triggered when configuring the Niri desktop artwork, Rust renderer, hover effects, network status panel, or wallpaper placement.",
-      "condition": "hasKeywords([\"niri\", \"tengah_desktop\", \"desktop_layer\", \"network_status\", \"wallpaper\", \"desktop_theme\"]) || promptContains([\"niri desktop\", \"layer.png\", \"desktop artwork\", \"efek hover\", \"panel jaringan\"])"
+      "id": "smithay_desktop_layers",
+      "file": "triggers/smithay_desktop_layers.md",
+      "rule": "Triggered when configuring the Flowork Smithay desktop artwork, Rust renderer, hover effects, network status panel, or wallpaper placement.",
+      "condition": "hasKeywords([\"smithay\", \"flowork_desktop\", \"tengah_desktop\", \"desktop_layer\", \"network_status\", \"wallpaper\", \"desktop_theme\"]) || promptContains([\"smithay desktop\", \"layer.png\", \"desktop artwork\", \"efek hover\", \"panel jaringan\"])"
     },
     {
       "id": "conversational_voice_synthesis",

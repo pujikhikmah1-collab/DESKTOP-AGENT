@@ -51,7 +51,6 @@ struct ActionResult {
 fn current_wallpaper() -> Option<String> {
     let home = std::env::var_os("HOME").map(PathBuf::from)?;
     [
-        home.join(".config/niri/wallpaper.conf"),
         home.join(".config/flowork/wallpaper.conf"),
     ]
     .into_iter()

@@ -24,15 +24,12 @@ The red control in the artwork closes the window; the app maps a transparent
 click target over it instead of drawing a second close button. Escape also
 closes the window.
 
-## Gold focus outline
+## Focus outline
 
-The 2 px gold outline that appeared around the whole app when it was focused
-was Niri's compositor focus ring, not part of the app background. It was
-disabled specifically for the `flowork-network` app ID in
-the Niri window rule using `focus-ring { off }`; the global focus ring remains
-enabled for other windows. If the outer outline returns, check that app-specific
-rule. Active connections use a subtle cool-teal glass tint inside the app;
-that status styling is separate from the compositor focus ring.
+The focus outline is drawn by the active compositor, not by the app background.
+If it appears unexpectedly, adjust the compositor's window decoration policy.
+Active connections use a subtle cool-teal glass tint inside the app; that
+status styling is separate from the focus outline.
 
 Flowork Network does not read or store Wi-Fi passwords. Connection changes are
 made through `nmcli` and may request authorization through the system's normal

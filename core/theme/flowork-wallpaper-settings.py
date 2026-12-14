@@ -5,15 +5,12 @@
 # =============================================================================
 
 import os
-import signal
 import sys
 import json
 import time
-import shutil
 import subprocess
 import hashlib
 import re
-from pathlib import Path
 from PIL import Image
 import gi
 gi.require_version('Gtk', '3.0')
@@ -24,20 +21,6 @@ from gi.repository import Gtk, Gdk, GdkPixbuf, GLib
 WALLPAPERS_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "wallpapers")
 WALLPAPER_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"}
 HIDDEN_CUSTOM_WALLPAPERS = {"flow1_nobg.png"}
-NIRI_WALLPAPER_CONFIG = Path.home() / ".config/niri/wallpaper.conf"
-NIRI_SWAYBG = "/usr/bin/swaybg"
-NIRI_SWAYBG_PID_FILE = "flowork-niri-swaybg.pid"
-
-
-def is_niri_session(environ=None):
-    session_env = os.environ if environ is None else environ
-    if session_env.get("NIRI_SOCKET"):
-        return True
-    return any(
-        entry.strip().casefold() == "niri"
-        for variable in ("XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION")
-        for entry in session_env.get(variable, "").split(":")
-    )
 
 
 def get_builtin_wallpapers(wallpapers_dir=WALLPAPERS_DIR):
@@ -134,139 +117,7 @@ def get_all_wallpapers():
     return items
 
 
-def write_niri_wallpaper_config(file_path, config_path=NIRI_WALLPAPER_CONFIG):
-    wallpaper_path = Path(file_path).expanduser().resolve()
-    if not wallpaper_path.is_file():
-        raise FileNotFoundError(f"Wallpaper does not exist: {wallpaper_path}")
-    if "\n" in str(wallpaper_path) or "\r" in str(wallpaper_path):
-        raise ValueError("Wallpaper paths cannot contain newline characters")
-
-    config_path = Path(config_path)
-    config_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary_path = config_path.with_name(
-        f".{config_path.name}.{os.getpid()}.tmp"
-    )
-    try:
-        temporary_path.write_text(
-            f"current={wallpaper_path}\n",
-            encoding="utf-8",
-        )
-        os.replace(temporary_path, config_path)
-    except OSError:
-        try:
-            temporary_path.unlink()
-        except FileNotFoundError:
-            pass
-        raise
-
-
-def _read_niri_wallpaper_config(config_path=NIRI_WALLPAPER_CONFIG):
-    try:
-        lines = config_path.read_text(encoding="utf-8").splitlines()
-    except FileNotFoundError:
-        raise FileNotFoundError(f"No Niri wallpaper is configured in {config_path}")
-    except OSError as error:
-        raise OSError(f"Could not read Niri wallpaper config: {error}") from error
-
-    for line in lines:
-        if line.startswith("current="):
-            return line.partition("=")[2].strip()
-    raise ValueError(f"No current wallpaper is configured in {config_path}")
-
-
-def _stop_managed_swaybg(pid):
-    try:
-        pidfd = os.pidfd_open(pid)
-    except ProcessLookupError:
-        return
-    try:
-        try:
-            executable = os.readlink(f"/proc/{pid}/exe")
-        except FileNotFoundError:
-            return
-        if executable != NIRI_SWAYBG:
-            raise RuntimeError(
-                f"Refusing to stop unexpected process {pid} while updating wallpaper"
-            )
-        signal.pidfd_send_signal(pidfd, signal.SIGTERM)
-    finally:
-        os.close(pidfd)
-
-
-def _apply_niri_wallpaper(file_path):
-    wallpaper_path = Path(file_path).expanduser().resolve()
-    if not wallpaper_path.is_file():
-        raise FileNotFoundError(f"Wallpaper does not exist: {wallpaper_path}")
-    if not os.environ.get("WAYLAND_DISPLAY") or not os.environ.get("XDG_RUNTIME_DIR"):
-        raise RuntimeError("Applying a Niri wallpaper requires an active Wayland session")
-
-    pid_file = Path(os.environ["XDG_RUNTIME_DIR"]) / NIRI_SWAYBG_PID_FILE
-    previous_pid = None
-    if pid_file.exists():
-        try:
-            previous_pid = int(pid_file.read_text(encoding="ascii").strip())
-        except (OSError, ValueError) as error:
-            raise RuntimeError(f"Could not read wallpaper renderer state: {error}") from error
-
-    if not os.path.isfile(NIRI_SWAYBG):
-        feh = shutil.which("feh")
-        if not feh:
-            raise RuntimeError("Applying a Niri wallpaper requires swaybg or feh")
-        try:
-            subprocess.run(
-                [feh, "--no-fehbg", "--bg-fill", str(wallpaper_path)],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-                text=True,
-            )
-        except (OSError, subprocess.SubprocessError) as error:
-            detail = (
-                error.stderr.strip()
-                if isinstance(error, subprocess.CalledProcessError) and error.stderr
-                else str(error)
-            )
-            raise RuntimeError(f"Could not apply Niri wallpaper with feh: {detail}") from error
-
-        apply_wallpaper_file(str(wallpaper_path), restart_service=False, niri_mode=True)
-        write_niri_wallpaper_config(wallpaper_path)
-        if previous_pid is not None:
-            _stop_managed_swaybg(previous_pid)
-        pid_file.unlink(missing_ok=True)
-        return
-
-    apply_wallpaper_file(str(wallpaper_path), restart_service=False, niri_mode=True)
-    write_niri_wallpaper_config(wallpaper_path)
-
-    renderer = subprocess.Popen(
-        [NIRI_SWAYBG, "--image", str(wallpaper_path), "--mode", "fill"],
-        close_fds=True,
-        start_new_session=True,
-        stdout=subprocess.DEVNULL,
-    )
-    time.sleep(0.1)
-    if renderer.poll() is not None:
-        raise RuntimeError(
-            f"Niri wallpaper renderer exited with status {renderer.returncode}"
-        )
-
-    temporary_pid_file = pid_file.with_name(
-        f".{pid_file.name}.{os.getpid()}.tmp"
-    )
-    try:
-        temporary_pid_file.write_text(f"{renderer.pid}\n", encoding="ascii")
-        os.replace(temporary_pid_file, pid_file)
-    except OSError:
-        renderer.terminate()
-        renderer.wait(timeout=2)
-        temporary_pid_file.unlink(missing_ok=True)
-        raise
-
-    if previous_pid is not None:
-        _stop_managed_swaybg(previous_pid)
-
-
-def apply_wallpaper_file(file_path, restart_service=True, niri_mode=False):
+def apply_wallpaper_file(file_path, restart_service=True):
     if not os.path.isfile(file_path):
         return False
 
@@ -312,9 +163,6 @@ def apply_wallpaper_file(file_path, restart_service=True, niri_mode=False):
             json.dump(data, f, indent=2)
     except Exception:
         pass
-
-    if niri_mode:
-        return True
 
     # 5. Sync to GNOME/XFCE
     try:
@@ -374,10 +222,8 @@ def apply_wallpaper_file(file_path, restart_service=True, niri_mode=False):
     return True
 
 class WallpaperManagerWindow(Gtk.Window):
-    def __init__(self, niri_mode=False):
-        self.niri_mode = niri_mode
-        title = "Niri Wallpaper Manager" if niri_mode else "Flowork Wallpaper Manager"
-        super().__init__(title=title)
+    def __init__(self):
+        super().__init__(title="Flowork Wallpaper Manager")
         self.set_default_size(880, 620)
         self.set_position(Gtk.WindowPosition.CENTER)
 
@@ -491,17 +337,6 @@ class WallpaperManagerWindow(Gtk.Window):
         self.connect("destroy", Gtk.main_quit)
 
     def _get_active_wallpaper(self):
-        if self.niri_mode and NIRI_WALLPAPER_CONFIG.exists():
-            try:
-                for line in NIRI_WALLPAPER_CONFIG.read_text().splitlines():
-                    if line.startswith("current="):
-                        return line.partition("=")[2].strip()
-            except OSError as error:
-                print(
-                    f"Warning: Could not read Niri wallpaper config: {error}",
-                    file=sys.stderr,
-                )
-
         # 1. Check user config file first
         conf_file = os.path.expanduser("~/.config/flowork/wallpaper.conf")
         if os.path.exists(conf_file):
@@ -587,22 +422,6 @@ class WallpaperManagerWindow(Gtk.Window):
         return btn
 
     def _apply_selected_wallpaper(self, path):
-        if self.niri_mode:
-            try:
-                _apply_niri_wallpaper(path)
-            except (OSError, RuntimeError, ValueError) as error:
-                dialog = Gtk.MessageDialog(
-                    transient_for=self,
-                    flags=Gtk.DialogFlags.MODAL,
-                    message_type=Gtk.MessageType.ERROR,
-                    buttons=Gtk.ButtonsType.CLOSE,
-                    text="Could not update Niri wallpaper",
-                )
-                dialog.format_secondary_text(str(error))
-                dialog.run()
-                dialog.destroy()
-                return False
-            return True
         return apply_wallpaper_file(path)
 
     def _on_select(self, path):
@@ -665,44 +484,18 @@ class WallpaperManagerWindow(Gtk.Window):
 
 def main():
     if len(sys.argv) > 1:
-        if sys.argv[1] == "--niri-apply" and len(sys.argv) == 3:
-            try:
-                _apply_niri_wallpaper(sys.argv[2])
-            except (OSError, RuntimeError, ValueError) as error:
-                print(f"Unable to apply Niri wallpaper: {error}", file=sys.stderr)
-                return 1
-            return 0
-        if sys.argv[1] == "--niri-apply-current" and len(sys.argv) == 2:
-            try:
-                _apply_niri_wallpaper(_read_niri_wallpaper_config())
-            except (OSError, RuntimeError, ValueError) as error:
-                print(f"Unable to apply Niri wallpaper: {error}", file=sys.stderr)
-                return 1
-            return 0
         if len(sys.argv) != 3 or sys.argv[1] != "--apply":
             print(
-                f"Usage: {sys.argv[0]} [--niri-apply WALLPAPER_PATH | "
-                "--niri-apply-current | --apply WALLPAPER_PATH]",
+                f"Usage: {sys.argv[0]} --apply WALLPAPER_PATH",
                 file=sys.stderr,
             )
             return 2
-        if is_niri_session():
-            try:
-                _apply_niri_wallpaper(sys.argv[2])
-            except (OSError, RuntimeError, ValueError) as error:
-                print(f"Unable to apply Niri wallpaper: {error}", file=sys.stderr)
-                return 1
-            return 0
         if not apply_wallpaper_file(sys.argv[2], restart_service=False):
             print(f"Unable to apply wallpaper: {sys.argv[2]}", file=sys.stderr)
             return 1
         return 0
 
-    print(
-        f"Usage: {sys.argv[0]} --niri-apply WALLPAPER_PATH | "
-        "--niri-apply-current | --apply WALLPAPER_PATH",
-        file=sys.stderr,
-    )
+    print(f"Usage: {sys.argv[0]} --apply WALLPAPER_PATH", file=sys.stderr)
     return 2
 
 if __name__ == '__main__':

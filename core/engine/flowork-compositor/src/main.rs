@@ -1205,6 +1205,10 @@ impl FloworkState {
                 Err(error) => json!({"ok": false, "error": error}),
             },
             NestedIpcRequest::Logout => {
+                if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
+                    let marker = PathBuf::from(runtime_dir).join("flowork-session.restart");
+                    let _ = fs::write(&marker, b"logout\n");
+                }
                 self.exit_requested = true;
                 json!({"ok": true})
             }

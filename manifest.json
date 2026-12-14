@@ -1,15 +1,15 @@
 {
   "format_version": "1.1",
-  "generated_at": "2026-12-14T02:18:05Z",
+  "generated_at": "2026-12-14T02:19:54Z",
   "version": "1.0.1",
-  "manifest_id": "a960cde23033341edfcf7c50759842f2f09543893fdf685f905f3bbabcfbd9ac",
+  "manifest_id": "37e1603c179f72c99861491d1eeacaaf6425c29a52acb2241caeb34521057528",
   "commit": "",
   "branch": "main",
   "repository": "https://github.com/pujikhikmah1-collab/DESKTOP-AGENT.git",
   "raw_base_url": "https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/main",
   "total_files": 4257,
   "total_symlinks": 280,
-  "total_bytes": 1079168196,
+  "total_bytes": 1079168847,
   "files": {
     "core/.gitignore": {
       "sha256": "b639b3ceac47da8b9a5467d315d59dbf8119ff2e31bf6902d2357b3993680abb",
@@ -48,8 +48,8 @@
       "target": "/opt/floworkos/qc_evolution_suite.py"
     },
     "core/manifest.json": {
-      "sha256": "5d2c19609ce9f337356d0bc40c2e142f7d46e84f6dab2c2c0b56412b29c36589",
-      "size": 2598178,
+      "sha256": "12d186a34b4c91c9f8e752c71119197afd577a7f329ca74bce9484a913ffc192",
+      "size": 2598184,
       "mode": "644",
       "target": "/opt/floworkos/manifest.json"
     },
@@ -4512,8 +4512,8 @@
       "target": "/opt/floworkos/bin/mrflow-crystallize"
     },
     "core/bin/flowork-upload": {
-      "sha256": "031af16cc8643c8f54f956d4a0e70362cc2599902bf1af23949972b8c78aea2f",
-      "size": 32604,
+      "sha256": "28d1d4d3d0758b39d381b456b574064da01cedd8f73fee1536a4feca0e41129c",
+      "size": 33249,
       "mode": "755",
       "target": "/opt/floworkos/bin/flowork-upload"
     },

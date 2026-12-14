@@ -20195,11 +20195,11 @@
       "mode": "664",
       "target": "/opt/floworkos/system/system_promp/promps/triggers/recflow_recorder_invariants.md"
     },
-    "core/system/system_promp/promps/triggers/niri_desktop_layers.md": {
-      "sha256": "39e13f0f81aa961619bc9ee4c60ab323ef192c78516c3ec03b592789ac71b326",
-      "size": 1150,
+    "core/system/system_promp/promps/triggers/smithay_desktop_layers.md": {
+      "sha256": "e033427ca00999a875cdaaf319a4c063001a04adf6ae10273880f8646304bf8e",
+      "size": 1168,
       "mode": "664",
-      "target": "/opt/floworkos/system/system_promp/promps/triggers/niri_desktop_layers.md"
+      "target": "/opt/floworkos/system/system_promp/promps/triggers/smithay_desktop_layers.md"
     },
     "core/system/system_promp/promps/triggers/sovereign_development_golden_rules.md": {
       "sha256": "c5ea762a1aec3cd167511680d7530a3cb6a795ebd13b062a17e5df1965cc2aad",

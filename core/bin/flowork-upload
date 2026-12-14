@@ -397,6 +397,9 @@ for rrel in requested_deletions:
     if os.path.lexists(source_path):
         print(f"  [ERROR] Refusing delete because the file still exists on the PC: {rrel}")
         sys.exit(1)
+    if normalized in requested_deletion_paths:
+        print(f"  [ERROR] Duplicate delete target: {rrel}")
+        sys.exit(1)
     tracked = subprocess.run(
         ["git", "-C", stage_dir, "ls-files", "--error-unmatch", "--", normalized],
         stdout=subprocess.DEVNULL,
@@ -404,11 +407,22 @@ for rrel in requested_deletions:
         check=False,
     ).returncode == 0
     if not tracked:
-        print(f"  [ERROR] Delete target is not tracked in the staging repository: {rrel}")
-        sys.exit(1)
-    if normalized in requested_deletion_paths:
-        print(f"  [ERROR] Duplicate delete target: {rrel}")
-        sys.exit(1)
+        if os.path.lexists(os.path.join(stage_dir, normalized)):
+            print(f"  [ERROR] Delete target is not tracked in the staging repository: {rrel}")
+            sys.exit(1)
+        history = subprocess.run(
+            ["git", "-C", stage_dir, "log", "-1", "--format=%H", "HEAD", "--", normalized],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            check=False,
+        ).stdout.strip()
+        if not history:
+            print(f"  [ERROR] Delete target was never tracked in the staging repository: {rrel}")
+            sys.exit(1)
+        requested_deletion_paths.add(normalized)
+        print(f"  [INFO] Delete target is already absent from staging: {normalized}")
+        continue
     requested_deletion_paths.add(normalized)
     repo_path = repo_active.get(normalized, (os.path.join(stage_dir, normalized), False))[0]
     retired.append((normalized, repo_path))

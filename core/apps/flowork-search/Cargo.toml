@@ -6,22 +6,8 @@ authors = ["Flowork OS <floworkos@gmail.com>"]
 description = "Minimal Rust application search launcher for Flowork OS"
 license = "GPL-3.0-or-later"
 
-[features]
-custom-protocol = ["tauri/custom-protocol"]
-
 [dependencies]
-gtk = "0.19"
-libc = "0.2"
-gio = "0.22.11"
-rfd = "0.18.0"
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-tauri = { version = "2", features = ["protocol-asset"] }
+slint = "=1.19.1"
 
 [build-dependencies]
-tauri-build = "2"
-
-[profile.release]
-lto = true
-codegen-units = 1
-strip = true
+slint-build = "=1.19.1"

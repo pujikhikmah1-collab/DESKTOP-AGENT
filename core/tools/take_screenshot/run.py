@@ -79,22 +79,57 @@ def main():
     if not env.get("XAUTHORITY"):
         env["XAUTHORITY"] = os.path.expanduser("~/.Xauthority")
 
-    cmd = ["/usr/bin/maim"]
-    if target == "active":
+    def get_window_xid():
         try:
-            xid = subprocess.check_output(["/usr/bin/xdotool", "getactivewindow"], env=env).decode().strip()
-            if xid:
-                cmd.extend(["-i", xid])
+            x = subprocess.check_output(["/usr/bin/xdotool", "getactivewindow"], env=env, stderr=subprocess.DEVNULL).decode().strip()
+            if x:
+                return x
+        except Exception:
+            pass
+        try:
+            out = subprocess.check_output(["/usr/bin/wmctrl", "-l"], env=env, stderr=subprocess.DEVNULL).decode().strip()
+            lines = [l for l in out.splitlines() if not any(k in l.lower() for k in ["desktop", "xfce4-panel", "dock", "polybar", "wayland", "screenshot"])]
+            if lines:
+                hex_id = lines[-1].split()[0]
+                return str(int(hex_id, 16))
+        except Exception:
+            pass
+        return None
+
+    cmd = ["/usr/bin/maim"]
+    active_xid = get_window_xid()
+    if target == "active" and active_xid:
+        cmd.extend(["-i", active_xid])
+
+    # High-speed in-memory stream capture (zero intermediate disk write)
+    raw_stream = None
+    try:
+        raw_stream = subprocess.check_output(cmd, env=env, stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError:
+        pass
+
+    # Xwayland rootless fallback: if capture is blank/black or failed, capture top client window
+    need_window_fallback = False
+    if not raw_stream:
+        need_window_fallback = True
+    else:
+        try:
+            with Image.open(io.BytesIO(raw_stream)) as test_img:
+                colors = test_img.getcolors(maxcolors=256)
+                if colors and len(colors) < 100:
+                    need_window_fallback = True
+        except Exception:
+            need_window_fallback = True
+
+    if need_window_fallback and active_xid:
+        try:
+            raw_stream = subprocess.check_output(["/usr/bin/maim", "-i", active_xid], env=env, stderr=subprocess.PIPE)
         except Exception:
             pass
 
-    # High-speed in-memory stream capture (zero intermediate disk write)
-    try:
-        raw_stream = subprocess.check_output(cmd, env=env, stderr=subprocess.PIPE)
-    except subprocess.CalledProcessError as e:
-        err_msg = e.stderr.decode().strip() or "maim capture failed"
-        print(json.dumps({"error": err_msg}))
-        sys.exit(e.returncode or 1)
+    if not raw_stream:
+        print(json.dumps({"error": "maim capture failed"}))
+        sys.exit(1)
 
     orig_w, orig_h = 0, 0
     try:

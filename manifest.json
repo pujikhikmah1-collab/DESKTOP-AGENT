@@ -1,15 +1,15 @@
 {
   "format_version": "1.1",
-  "generated_at": "2026-12-14T02:19:54Z",
+  "generated_at": "2026-12-14T03:15:07Z",
   "version": "1.0.1",
-  "manifest_id": "37e1603c179f72c99861491d1eeacaaf6425c29a52acb2241caeb34521057528",
+  "manifest_id": "05129f9544c131bf60319a2b8de19a1e15e580ed3c81633ca4b6892ced69ece9",
   "commit": "",
   "branch": "main",
   "repository": "https://github.com/pujikhikmah1-collab/DESKTOP-AGENT.git",
   "raw_base_url": "https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/main",
-  "total_files": 4257,
+  "total_files": 4262,
   "total_symlinks": 280,
-  "total_bytes": 1079168847,
+  "total_bytes": 1079219713,
   "files": {
     "core/.gitignore": {
       "sha256": "b639b3ceac47da8b9a5467d315d59dbf8119ff2e31bf6902d2357b3993680abb",
@@ -1092,8 +1092,8 @@
       "target": "/opt/floworkos/tools/browser_get_network_request/run"
     },
     "core/tools/take_screenshot/run.py": {
-      "sha256": "ff4619b4127dcf1e59c867894df12c6e641990acdbf465c955945ff77aee3866",
-      "size": 5854,
+      "sha256": "d0a719e296728ddd5638d93d5a1ccbd8d3336c7fa94c8800dd5f9a3589bf051c",
+      "size": 7147,
       "mode": "775",
       "target": "/opt/floworkos/tools/take_screenshot/run.py"
     },
@@ -5964,20 +5964,20 @@
       "target": "/opt/floworkos/apps/flowork-search/README.md"
     },
     "core/apps/flowork-search/Cargo.lock": {
-      "sha256": "fa09d9fcae4055dc17190bd9cdf5f601da78593be38bf992e2e3f4478bcc7fd3",
-      "size": 100385,
+      "sha256": "12239f95614714eda68cba376239027728e9b0561e97e0714a9b646290689eb8",
+      "size": 144651,
       "mode": "664",
       "target": "/opt/floworkos/apps/flowork-search/Cargo.lock"
     },
     "core/apps/flowork-search/Cargo.toml": {
-      "sha256": "f64b7df5c30ae3d2b3645f975e9140b72d85bcb76709b63cabe38e36462a385e",
-      "size": 574,
+      "sha256": "68b0ecc80291c745c156b96042cbde6a40cb94aa8909582907d64c57a4ee7483",
+      "size": 297,
       "mode": "664",
       "target": "/opt/floworkos/apps/flowork-search/Cargo.toml"
     },
     "core/apps/flowork-search/build.sh": {
-      "sha256": "bf7b01c90f048b286afe4fcc099b1457989392736b8e8a7fcbee9a65868e3137",
-      "size": 530,
+      "sha256": "7d297ff4c9639fe92fc2ca15a508b7a4268d3aaca62ff1f6900b56f52e9bbd9f",
+      "size": 460,
       "mode": "775",
       "target": "/opt/floworkos/apps/flowork-search/build.sh"
     },
@@ -5988,20 +5988,20 @@
       "target": "/opt/floworkos/apps/flowork-search/app.json"
     },
     "core/apps/flowork-search/build.rs": {
-      "sha256": "487059eaf8a947b80f20a9aacac038a5047b2ad69d2401b827376c67d6fe847f",
-      "size": 39,
+      "sha256": "5ce8f80bf03f415297c6a471a245a02a7c6728ecdc85ed124d859ce3f1a100c7",
+      "size": 94,
       "mode": "664",
       "target": "/opt/floworkos/apps/flowork-search/build.rs"
     },
     "core/apps/flowork-search/src/metrics.rs": {
-      "sha256": "f387b9f2b900623b019ac63a578b783eb42e36986ce36aafb2ff0f20af57a922",
-      "size": 17278,
+      "sha256": "651e2f3cb785597c4ac24e0715ee14cc98d1a0b2c5c64fbb3634bf501a543208",
+      "size": 17123,
       "mode": "664",
       "target": "/opt/floworkos/apps/flowork-search/src/metrics.rs"
     },
     "core/apps/flowork-search/src/main.rs": {
-      "sha256": "b0f05631a64115a8f73b69d6ac04e060c65570f48b86321987c2173533175d17",
-      "size": 20314,
+      "sha256": "07d8ce136f058e0d64e6b33b5238f88a5898a4aef7693a52ec84f41d534f2eec",
+      "size": 4266,
       "mode": "664",
       "target": "/opt/floworkos/apps/flowork-search/src/main.rs"
     },
@@ -6010,6 +6010,12 @@
       "size": 12448928,
       "mode": "755",
       "target": "/opt/floworkos/apps/flowork-search/bin/flowork-search"
+    },
+    "core/apps/flowork-search/ui/main.slint": {
+      "sha256": "f3be5742479e7d4ea4f687af81dc8a0fe63436f04cfccec7faa035ec2e343799",
+      "size": 1190,
+      "mode": "664",
+      "target": "/opt/floworkos/apps/flowork-search/ui/main.slint"
     },
     "core/apps/flowork-search/gen/schemas/capabilities.json": {
       "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
@@ -7091,6 +7097,12 @@
       "mode": "664",
       "target": "/opt/floworkos/engine/flowork-desktop-hub/src/system_stats_widget.rs"
     },
+    "core/engine/flowork-desktop-hub/src/preview_launcher.rs": {
+      "sha256": "c9a585c4fbacf81b93a4b5c88cb56c5e6240b8d33eee18969e821eb2bbf71119",
+      "size": 2476,
+      "mode": "664",
+      "target": "/opt/floworkos/engine/flowork-desktop-hub/src/preview_launcher.rs"
+    },
     "core/engine/flowork-desktop-hub/src/folder_shortcuts_widget.rs": {
       "sha256": "2359ce9eae12803f471cea6e36172a0fcf4c1493e4aca9cf04067d6be79beea7",
       "size": 12507,
@@ -8099,11 +8111,23 @@
       "mode": "664",
       "target": "/opt/floworkos/engine/shutdown_timer/flowork-shutdown-timer.desktop"
     },
+    "core/engine/shutdown_timer/build.rs": {
+      "sha256": "c924c569b44af7311f554802a0180142545867cd15b5cf8b59c07dc2daad649c",
+      "size": 148,
+      "mode": "664",
+      "target": "/opt/floworkos/engine/shutdown_timer/build.rs"
+    },
     "core/engine/shutdown_timer/src/main.rs": {
       "sha256": "f5a35315f32af902dd3564d33eff27cd8528b563cfcf3240e4a0063617f76dae",
       "size": 41343,
       "mode": "644",
       "target": "/opt/floworkos/engine/shutdown_timer/src/main.rs"
+    },
+    "core/engine/shutdown_timer/ui/main.slint": {
+      "sha256": "e1dd808a142c10928b156d5126e862ccf1ad0df06d2cd8257a1b9ae7e853cad7",
+      "size": 15276,
+      "mode": "664",
+      "target": "/opt/floworkos/engine/shutdown_timer/ui/main.slint"
     },
     "core/engine/flowork-compositor/flowork-session.sh": {
       "sha256": "dd5c6d7262104515333019f99ed60e7e335c7ffd4e2ec412f1f93be0a98973d2",
@@ -13620,7 +13644,7 @@
       "target": "/opt/floworkos/connector/bin/flowork-connector"
     },
     "core/connector/config/models.json": {
-      "sha256": "1fac0b9a2bf00def82e8b482cfd66d06066209a57aba133265e01ff33a53bff6",
+      "sha256": "29d2c9a496e08efb8a181abec51981845d8e15e648ae1f8822c95f4045f65d4f",
       "size": 11452,
       "mode": "664",
       "target": "/opt/floworkos/connector/config/models.json"
@@ -18652,6 +18676,12 @@
       "size": 43320,
       "mode": "755",
       "target": "/opt/floworkos/lib/flowork_agent_runner.py"
+    },
+    "core/lib/flowork_slintrunner.py": {
+      "sha256": "1871a4b7c307fc424f9d41258d33ec291f9584349a353f7b31bd9f1becd92228",
+      "size": 2712,
+      "mode": "664",
+      "target": "/opt/floworkos/lib/flowork_slintrunner.py"
     },
     "core/system/glass_hud_spec.md": {
       "sha256": "dcbc70f514927fba5f9a5103bd0b870563c1feb0b345bfe1522f4882d275e09b",

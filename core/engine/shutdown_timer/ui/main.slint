@@ -1,0 +1,429 @@
+export component ShutdownTimerWindow inherits Window {
+    title: "Shutdown Timer";
+    no-frame: true;
+    width: 1066px;
+    height: 662px;
+
+    in property <image> artwork-image;
+    in-out property <string> duration-text: "60";
+    in-out property <int> unit-index: 0;
+    in-out property <int> action-index: 0;
+    in property <bool> setup-visible: true;
+    in property <bool> active-visible: false;
+    in property <string> setup-status: "";
+    in property <string> active-title: "POWER TIMER RUNNING IN BACKGROUND";
+    in property <string> countdown: "00:00";
+    in property <string> active-action: "Shutdown";
+    in property <string> active-message: "";
+    in property <bool> abort-visible: true;
+    in property <bool> dismiss-visible: false;
+
+    callback start-countdown();
+    callback abort-countdown();
+    callback dismiss-countdown();
+    callback close-window();
+
+    Image {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        source: root.artwork-image;
+        image-fit: fill;
+    }
+
+    TouchArea {
+        x: 42px;
+        y: 37px;
+        width: 22px;
+        height: 22px;
+        clicked => { root.close-window(); }
+    }
+
+    VerticalLayout {
+        x: 142px;
+        y: 88px;
+        width: 782px;
+        height: 532px;
+        spacing: 12px;
+
+        Text {
+            text: "FLOWORKOS.COM  /  POWER CONTROL";
+            color: #355565;
+            font-size: 11px;
+            font-weight: 700;
+            horizontal-alignment: left;
+        }
+
+        Text {
+            text: "Schedule a power action";
+            color: #263846;
+            font-size: 25px;
+            font-weight: 700;
+            horizontal-alignment: left;
+        }
+
+        Text {
+            text: "Set a countdown. It keeps running while this window is closed.";
+            color: #4a606f;
+            font-size: 13px;
+            horizontal-alignment: left;
+        }
+
+        Rectangle {
+            visible: root.setup-visible;
+            min-height: 330px;
+            background: #eff7faf0;
+            border-width: 1px;
+            border-color: #ffffffd1;
+            border-radius: 17px;
+
+            VerticalLayout {
+                x: 17px;
+                y: 17px;
+                width: parent.width - 34px;
+                height: parent.height - 34px;
+                spacing: 10px;
+
+                Text {
+                    text: "COUNTDOWN";
+                    color: #355565;
+                    font-size: 12px;
+                    font-weight: 700;
+                }
+
+                HorizontalLayout {
+                    height: 42px;
+                    spacing: 10px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        background: #ffffff99;
+                        border-width: 1px;
+                        border-color: #ffffffe0;
+                        border-radius: 9px;
+                        TextInput {
+                            x: 10px;
+                            y: 10px;
+                            width: parent.width - 20px;
+                            height: parent.height - 20px;
+                            text <=> root.duration-text;
+                            input-type: InputType.number;
+                            color: #263846;
+                            font-size: 14px;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        width: 170px;
+                        spacing: 6px;
+
+                        Rectangle {
+                            border-radius: 9px;
+                            border-width: 1px;
+                            border-color: root.unit-index == 0 ? #578da1 : #ffffffd1;
+                            background: root.unit-index == 0 ? #dceaf0 : #eff7faf0;
+                            TouchArea {
+                                clicked => { root.unit-index = 0; }
+                            }
+                            Text {
+                                text: "Minutes";
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                color: #355565;
+                            }
+                        }
+
+                        Rectangle {
+                            border-radius: 9px;
+                            border-width: 1px;
+                            border-color: root.unit-index == 1 ? #578da1 : #ffffffd1;
+                            background: root.unit-index == 1 ? #dceaf0 : #eff7faf0;
+                            TouchArea {
+                                clicked => { root.unit-index = 1; }
+                            }
+                            Text {
+                                text: "Hours";
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                color: #355565;
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 38px;
+                    spacing: 8px;
+
+                    Rectangle {
+                        border-radius: 9px;
+                        background: #eff7faf0;
+                        border-width: 1px;
+                        border-color: #ffffffd1;
+                        TouchArea {
+                            clicked => { root.duration-text = "15"; root.unit-index = 0; }
+                        }
+                        Text { text: "15 min"; horizontal-alignment: center; vertical-alignment: center; color: #425968; }
+                    }
+                    Rectangle {
+                        border-radius: 9px;
+                        background: #eff7faf0;
+                        border-width: 1px;
+                        border-color: #ffffffd1;
+                        TouchArea {
+                            clicked => { root.duration-text = "30"; root.unit-index = 0; }
+                        }
+                        Text { text: "30 min"; horizontal-alignment: center; vertical-alignment: center; color: #425968; }
+                    }
+                    Rectangle {
+                        border-radius: 9px;
+                        background: #eff7faf0;
+                        border-width: 1px;
+                        border-color: #ffffffd1;
+                        TouchArea {
+                            clicked => { root.duration-text = "60"; root.unit-index = 0; }
+                        }
+                        Text { text: "1 hour"; horizontal-alignment: center; vertical-alignment: center; color: #425968; }
+                    }
+                    Rectangle {
+                        border-radius: 9px;
+                        background: #eff7faf0;
+                        border-width: 1px;
+                        border-color: #ffffffd1;
+                        TouchArea {
+                            clicked => { root.duration-text = "120"; root.unit-index = 0; }
+                        }
+                        Text { text: "2 hours"; horizontal-alignment: center; vertical-alignment: center; color: #425968; }
+                    }
+                }
+
+                Text {
+                    text: "ACTION";
+                    color: #355565;
+                    font-size: 12px;
+                    font-weight: 700;
+                }
+
+                HorizontalLayout {
+                    height: 40px;
+                    spacing: 8px;
+
+                    Rectangle {
+                        border-radius: 9px;
+                        border-width: 1px;
+                        border-color: root.action-index == 0 ? #578da1 : #ffffffd1;
+                        background: root.action-index == 0 ? #dceaf0 : #eff7faf0;
+                        TouchArea { clicked => { root.action-index = 0; } }
+                        Text { text: "Shutdown"; horizontal-alignment: center; vertical-alignment: center; color: #263846; }
+                    }
+                    Rectangle {
+                        border-radius: 9px;
+                        border-width: 1px;
+                        border-color: root.action-index == 1 ? #578da1 : #ffffffd1;
+                        background: root.action-index == 1 ? #dceaf0 : #eff7faf0;
+                        TouchArea { clicked => { root.action-index = 1; } }
+                        Text { text: "Restart"; horizontal-alignment: center; vertical-alignment: center; color: #263846; }
+                    }
+                    Rectangle {
+                        border-radius: 9px;
+                        border-width: 1px;
+                        border-color: root.action-index == 2 ? #578da1 : #ffffffd1;
+                        background: root.action-index == 2 ? #dceaf0 : #eff7faf0;
+                        TouchArea { clicked => { root.action-index = 2; } }
+                        Text { text: "Sleep"; horizontal-alignment: center; vertical-alignment: center; color: #263846; }
+                    }
+                }
+
+                Rectangle {
+                    height: 44px;
+                    border-radius: 11px;
+                    background: #578da1;
+                    border-width: 1px;
+                    border-color: #ffffffb8;
+                    TouchArea { clicked => { root.start-countdown(); } }
+                    Text {
+                        text: "Start countdown";
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        color: white;
+                        font-weight: 700;
+                    }
+                }
+
+                Text {
+                    text: root.setup-status;
+                    color: #526977;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        Rectangle {
+            visible: root.active-visible;
+            min-height: 330px;
+            background: #eff7faf0;
+            border-width: 1px;
+            border-color: #ffffffd1;
+            border-radius: 17px;
+
+            VerticalLayout {
+                x: 17px;
+                y: 17px;
+                width: parent.width - 34px;
+                height: parent.height - 34px;
+                spacing: 12px;
+                alignment: center;
+
+                Text {
+                    text: root.active-title;
+                    color: #355565;
+                    font-size: 11px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.countdown;
+                    color: #3e7184;
+                    font-size: 42px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.active-action;
+                    color: #263846;
+                    font-size: 20px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.active-message;
+                    color: #526977;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+                Rectangle {
+                    visible: root.abort-visible;
+                    height: 42px;
+                    border-radius: 10px;
+                    background: #f8e1dac7;
+                    border-width: 1px;
+                    border-color: #e7bdae;
+                    TouchArea { clicked => { root.abort-countdown(); } }
+                    Text { text: "Cancel countdown"; horizontal-alignment: center; vertical-alignment: center; color: #704b42; font-weight: 700; }
+                }
+                Rectangle {
+                    visible: root.dismiss-visible;
+                    height: 42px;
+                    border-radius: 10px;
+                    background: #eff7fab3;
+                    border-width: 1px;
+                    border-color: #ffffffe0;
+                    TouchArea { clicked => { root.dismiss-countdown(); } }
+                    Text { text: "Dismiss"; horizontal-alignment: center; vertical-alignment: center; color: #355565; }
+                }
+            }
+        }
+    }
+}
+
+export component ConfirmationWindow inherits Window {
+    title: "Power confirmation";
+    no-frame: true;
+    width: 1066px;
+    height: 657px;
+
+    in property <image> artwork-image;
+    in property <string> title-text: "Confirm action?";
+    in property <string> description: "";
+    in property <string> confirm-label: "Confirm";
+    in property <bool> confirm-is-danger: true;
+
+    callback cancel();
+    callback confirm();
+    callback close-window();
+
+    Image {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        source: root.artwork-image;
+        image-fit: fill;
+    }
+
+    TouchArea {
+        x: 42px;
+        y: 37px;
+        width: 22px;
+        height: 22px;
+        clicked => { root.close-window(); }
+    }
+
+    Rectangle {
+        x: 208px;
+        y: 173px;
+        width: 650px;
+        height: 310px;
+        background: #eef7fab8;
+        border-width: 1px;
+        border-color: #ffffffe0;
+        border-radius: 22px;
+
+        VerticalLayout {
+            x: 32px;
+            y: 32px;
+            width: parent.width - 64px;
+            height: parent.height - 64px;
+            spacing: 20px;
+            alignment: center;
+
+            Text {
+                text: root.title-text;
+                color: #263846;
+                font-size: 28px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: root.description;
+                color: #4a606f;
+                font-size: 15px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                height: 44px;
+                spacing: 12px;
+                alignment: center;
+
+                Rectangle {
+                    width: 240px;
+                    border-radius: 10px;
+                    background: #eff7fab3;
+                    border-width: 1px;
+                    border-color: #ffffffe0;
+                    TouchArea { clicked => { root.cancel(); } }
+                    Text { text: "Cancel"; horizontal-alignment: center; vertical-alignment: center; color: #355565; }
+                }
+                Rectangle {
+                    width: 240px;
+                    border-radius: 10px;
+                    background: root.confirm-is-danger ? #f8e1dac7 : #578da1;
+                    border-width: 1px;
+                    border-color: root.confirm-is-danger ? #e7bdae : #ffffffb8;
+                    TouchArea { clicked => { root.confirm(); } }
+                    Text {
+                        text: root.confirm-label;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        color: root.confirm-is-danger ? #704b42 : white;
+                        font-weight: 700;
+                    }
+                }
+            }
+        }
+    }
+}

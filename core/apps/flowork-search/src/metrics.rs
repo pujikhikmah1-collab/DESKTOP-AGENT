@@ -504,11 +504,6 @@ fn read_gpu_metric() -> GpuMetric {
     }
 }
 
-#[tauri::command]
-pub fn get_system_metrics(state: tauri::State<'_, MetricsState>) -> SystemMetricsSnapshot {
-    collect_system_metrics(state.inner())
-}
-
 pub fn snapshot_for_cli() -> SystemMetricsSnapshot {
     let state = MetricsState::new();
     collect_system_metrics(&state)

@@ -1,0 +1,48 @@
+import { LineEdit, Button, VerticalBox, HorizontalBox } from "std-widgets.slint";
+
+export struct AppEntry { name: string, exec: string }
+
+export component MainWindow inherits Window {
+    title: "Flowork Search";
+    width: 720px;
+    height: 520px;
+    background: #101722;
+
+    in-out property <[AppEntry]> apps;
+    callback query_changed(string);
+    callback launch-app(int);
+
+    VerticalBox {
+        padding: 18px;
+        spacing: 12px;
+
+        LineEdit {
+            placeholder-text: "Search applications...";
+            edited(query) => { root.query_changed(query); }
+        }
+
+        for app[index] in root.apps: HorizontalBox {
+            height: 44px;
+            spacing: 12px;
+
+            Rectangle {
+                width: 36px;
+                height: 36px;
+                border-radius: 8px;
+                background: #1b2a40;
+            }
+
+            Text {
+                text: app.name;
+                color: #f1f5f9;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            Button {
+                text: "Open";
+                clicked => { root.launch-app(index); }
+            }
+        }
+    }
+}

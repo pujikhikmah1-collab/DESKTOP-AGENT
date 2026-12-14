@@ -108,7 +108,13 @@
 * **Instant Barge-In:** Interrupt the AI co-pilot at any moment while it speaks; audio playback terminates in under 5 milliseconds.
 * **Dual Modality Rendering:** Conversational speech streams cleanly through speakers while complex technical output (code snippets, tables, diagrams) renders visually on the Desktop Presentation Stage (`flowork-present`).
 
-### 9. Conflict-Free Hardware Audio & Modern DSP Firmware
+### 9. Pure Rust Sovereign Desktop Stack (Smithay & Slint)
+* **Legacy Stack Eradication:** Systematic decoupling and elimination of legacy desktop environments (Cinnamon, Niri, GTK) in favor of memory-safe Rust primitives.
+* **Smithay Wayland Compositor:** Pure Rust Wayland compositor pipeline interfacing directly with KMS/DRM framebuffer and libinput/uinput without legacy X11/muffin bloat.
+* **Slint Declarative Native GUI:** High-performance desktop shell, dock, and control surface built natively in Slint and compiled directly into machine code.
+* **Fix-Forward Zero-Rollback Mandate:** Systemic errors during migration are strictly resolved within Smithay and Slint; reverting to Cinnamon, Niri, or GTK is prohibited.
+
+### 10. Conflict-Free Hardware Audio & Modern DSP Firmware
 * **PipeWire 0.3+ & WirePlumber:** Native low-latency audio stack with `firmware-sof-signed` and `alsa-ucm-conf` support for modern Intel and AMD chipsets.
 * **Masked Legacy Daemons:** Permanently disables conflicting legacy audio services (`pulseaudio`, `fluidsynth`) to prevent ALSA device locking.
 * **Boot-Time Unmute Sentinel (`flowork-audio-init`):** Verifies hardware channels on startup, automatically unmutes audio cards, and validates DSP output.

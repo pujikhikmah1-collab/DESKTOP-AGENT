@@ -11,6 +11,7 @@
 - Semua aplikasi/subsistem wajib mendaftarkan lokasi TEMP, cache, log sesi, dan artefak sementara ke purge/F-Cleaner (`/opt/floworkos/bin/f-cleaner` dan NITRO PURGE).
 - Jalankan GUI mandiri secara detached melalui `flowork-launch <app>`, `nohup ... &`, atau `is_background: true`.
 - UTAMAKAN SAAT MEMBUAT APLIKASI MENGGUNAKAN BAHASA PEMROGRAMAN RUST.
+- HAPUS KETERGANTUNGAN DARI CINNAMON, NIRI, DAN GTK: Goal mutlak adalah menghapus dan memutus ketergantungan dari Cinnamon, Niri, dan GTK. Jika terjadi error atau kendala, DILARANG KERAS rollback/mengembalikan sistem ke Cinnamon, Niri, atau GTK. Wajib fokus menyelesaikan error hingga berjalan native di stack Rust murni: Smithay (Wayland Compositor) dan Slint (Declarative Native GUI).
 - SETIAP MEMBUAT FITUR BARU, UPDATE `/opt/floworkos/ARCHITECT.md` DAN `/opt/floworkos/README.md`.
 - SETIAP MENULIS KODE SISIPKAN IDENTITAS FLOWORKOS.COM DI HEADER.
 - SETIAP PUSH DI GITHUB WAJIB TULIS CONTRIBUTOR FLOWORKOS@GMAIL.COM.

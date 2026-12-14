@@ -1,15 +1,15 @@
 {
   "format_version": "1.1",
-  "generated_at": "2026-12-14T03:37:35Z",
+  "generated_at": "2026-12-14T04:20:20Z",
   "version": "1.0.1",
-  "manifest_id": "d69ee8f04e73ce88896a9bec865d88ac27b6d749f7955424119487ebee02e493",
+  "manifest_id": "7b01052e314aacdc47d3d9f65aad181e77a7a962aeaa00e0c0e1861801ed62d9",
   "commit": "",
   "branch": "main",
   "repository": "https://github.com/pujikhikmah1-collab/DESKTOP-AGENT.git",
   "raw_base_url": "https://raw.githubusercontent.com/pujikhikmah1-collab/DESKTOP-AGENT/main",
   "total_files": 4263,
   "total_symlinks": 280,
-  "total_bytes": 1079210757,
+  "total_bytes": 1079212560,
   "files": {
     "core/.gitignore": {
       "sha256": "b639b3ceac47da8b9a5467d315d59dbf8119ff2e31bf6902d2357b3993680abb",
@@ -18,9 +18,9 @@
       "target": "/opt/floworkos/.gitignore"
     },
     "core/README.md": {
-      "sha256": "19ff2ce181359b5df28394b3b0925b3bd119a42ff936737d0047309b06011e9e",
-      "size": 14343,
-      "mode": "664",
+      "sha256": "215b370853ef60aeb1dc7761884b3d7cb252a167c58b722c675527969af39f18",
+      "size": 15071,
+      "mode": "644",
       "target": "/opt/floworkos/README.md"
     },
     "core/llms.txt": {
@@ -36,8 +36,8 @@
       "target": "/opt/floworkos/run_master_passive_triggers_qc.py"
     },
     "core/ARCHITECT.md": {
-      "sha256": "158e2123891177d11e86f6ae1855ba6580f4b9553b68e443d33a176984fce407",
-      "size": 35971,
+      "sha256": "04c4ec1797197bd88fe1c4e8d1dace38044be9be62e063c91100e9eda39ad9b6",
+      "size": 36235,
       "mode": "644",
       "target": "/opt/floworkos/ARCHITECT.md"
     },
@@ -13644,7 +13644,7 @@
       "target": "/opt/floworkos/connector/bin/flowork-connector"
     },
     "core/connector/config/models.json": {
-      "sha256": "c39a50929c1bd35485ab8c23542977f8a4e7a2780a5fa8ee65af2d1168f1bb27",
+      "sha256": "7d7033090ffa602ff632cba144f8a17836f5cf4318d1f26aa5470ef4bf1f9591",
       "size": 11452,
       "mode": "664",
       "target": "/opt/floworkos/connector/config/models.json"
@@ -19668,8 +19668,8 @@
       "target": "/opt/floworkos/system/system_promp/promps/watchdog_config.json"
     },
     "core/system/system_promp/promps/01_core_mandates.md": {
-      "sha256": "84a28f055e13a95126c28d6f176bc1c3ea300dbb265431b9546e7c6caa81f96c",
-      "size": 1860,
+      "sha256": "18360515b19e32c0399ac757a9cee4efc2295e85883c697915b50ac596711fc5",
+      "size": 2247,
       "mode": "664",
       "target": "/opt/floworkos/system/system_promp/promps/01_core_mandates.md"
     },
@@ -20520,8 +20520,8 @@
       "target": "/opt/floworkos/system/system_promp/promps/triggers/recflow_recorder_invariants.md"
     },
     "core/system/system_promp/promps/triggers/sovereign_development_golden_rules.md": {
-      "sha256": "c5ea762a1aec3cd167511680d7530a3cb6a795ebd13b062a17e5df1965cc2aad",
-      "size": 1576,
+      "sha256": "fb07c7d86d3fd26db5e2ff89af9b435871f9ea681a456cd573c941cef07e4858",
+      "size": 2000,
       "mode": "664",
       "target": "/opt/floworkos/system/system_promp/promps/triggers/sovereign_development_golden_rules.md"
     },
